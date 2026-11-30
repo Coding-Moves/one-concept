@@ -197,7 +197,8 @@ test('revision actions pass versioned decisions and complete quality through one
   const calls = [];
   const resultBody = { revision_id: revisionId, status: 'pending_review',
     token: 'b'.repeat(64), published_version: null, generation_status: null };
-  const handler = createHandler({ ...config, editorialEnabled: true },
+  const handler = createHandler({ ...config, editorialEnabled: true,
+    generationEnabled: true, providerConfigured: true },
     async (url, init) => {
       calls.push({ url, init });
       return url.endsWith('/auth/v1/user') ? Response.json({ id: userId })
@@ -217,11 +218,34 @@ test('revision actions pass versioned decisions and complete quality through one
   assert.equal(args.p_action, 'comment');
   assert.equal(args.p_quality, null);
   assert.equal(args.p_body_valid, true);
+  assert.equal(args.p_generation_enabled, true);
   assert.equal(args.p_fingerprint.length, 64);
   const invalid = await handler(request(route, { method: 'POST', headers,
     body: JSON.stringify({ ...command, action: 'approved', quality: {} }) }));
   assert.equal(invalid.status, 422);
   assert.equal((await handler(request(route, { method: 'GET', headers }))).status, 405);
+});
+
+test('revision changes cannot queue an AI correction without a runnable worker', async () => {
+  const sessionId = 'a5a94932-62e0-4780-91c7-af48b93e27ab';
+  const revisionId = 'f285ee8a-0bdd-4a94-ac16-ce96c9c3a272';
+  const token = editorialToken({ sub: userId, session_id: sessionId, aal: 'aal2' });
+  const calls = [];
+  const handler = createHandler({ ...config, editorialEnabled: true,
+    generationEnabled: true, providerConfigured: false }, async (url, init) => {
+    calls.push({ url, init });
+    return url.endsWith('/auth/v1/user') ? Response.json({ id: userId })
+      : Response.json({ status: 'changes_requested', token: 'b'.repeat(64) });
+  });
+  const response = await handler(request(`/v1/editorial/revisions/${revisionId}/actions`, {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ request_id: 'af7b4908-fd86-445f-b7d0-7191398e29f2',
+      note: 'The cited reference needs a stable publisher link.',
+      expected_token: 'a'.repeat(64), action: 'changes_requested' }),
+  }));
+  assert.equal(response.status, 200);
+  const args = JSON.parse(calls.at(-1).init.body);
+  assert.equal(args.p_generation_enabled, false);
 });
 
 test('editorial concept detail exposes a versioned preview without raw snapshots', async () => {

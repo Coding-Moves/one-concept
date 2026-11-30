@@ -178,7 +178,7 @@ export function Review({
   useEffect(() => {
     let active = true;
     if (!detail) return;
-    allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
+    const refreshJobs = () => allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
       .then((rows) => {
         if (active) setJobs(rows.filter((j) => j.concept_id === cid));
       })
@@ -188,10 +188,15 @@ export function Review({
             "AI correction status could not be refreshed. Reload to try again.",
           );
       });
+    void refreshJobs();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refreshJobs();
+    }, 15000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
-  }, [api, cid, detail]);
+  }, [api, cid, detail?.id]);
   useEffect(() => {
     setDirty(
       !!note ||
@@ -818,9 +823,11 @@ export function Review({
                   <p>
                     Request #{shortId(job.id)} · {job.attempts}/3 attempts
                   </p>
+                  <p className="muted">{generationNextStep(job.status)}</p>
                   {job.failure_code && <p>{label(job.failure_code)}</p>}
                   {job.result_revision_id && (
                     <button
+                      className="primary"
                       onClick={() =>
                         navigate({
                           view: "review",
@@ -863,6 +870,15 @@ export function Review({
       </div>
     </>
   );
+}
+
+function generationNextStep(status: string) {
+  if (status === "pending") return "Queued for the scheduled AI worker. This page refreshes automatically.";
+  if (status === "generating") return "AI is preparing a private correction draft. No lesson is published automatically.";
+  if (status === "ready_for_review") return "Correction ready. Open the draft, review the changes, then submit it for human review.";
+  if (status === "failed") return "The request stopped after its allowed attempts. Inspect the reason, then request a new correction if needed.";
+  if (status === "cancelled") return "This request was cancelled. The original lesson remains unchanged.";
+  return "This request is no longer active. Open the related revision for its current status.";
 }
 function localTime(value: string) {
   const date = new Date(value);

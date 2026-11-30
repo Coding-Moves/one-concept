@@ -158,7 +158,7 @@ export function LegacyEnrichment({
           <div className="job heading-row" key={entry.id}>
             <div><strong>{entry.title}</strong> · <Badge status={entry.status} /> · {entry.attempts} calls
               {entry.failure_code ? ` · ${label(entry.failure_code)}` : ""}</div>
-            {entry.result_revision_id && <button onClick={() => navigate({ view: "review", kind: "revisions", id: entry.result_revision_id! })}>Review draft</button>}
+            {entry.result_revision_id && <button onClick={() => navigate({ view: "review", kind: "revisions", id: entry.result_revision_id!, from: "generation" })}>Review draft</button>}
           </div>
         ))}
       </div>}

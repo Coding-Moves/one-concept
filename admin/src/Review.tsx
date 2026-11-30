@@ -142,6 +142,7 @@ export function Review({
         view: "review",
         id: String(result.revision_id),
         kind: "revisions",
+        from: backView,
       });
   });
   useEffect(() => {
@@ -196,7 +197,9 @@ export function Review({
       active = false;
       clearInterval(timer);
     };
-  }, [api, cid, detail?.id]);
+  // Keep Reload useful: it replaces `detail` with a fresh response while the
+  // revision id stays the same, so the job list must refresh as well.
+  }, [api, cid, detail]);
   useEffect(() => {
     setDirty(
       !!note ||
@@ -327,16 +330,26 @@ export function Review({
   const readyCorrection = !revision && !detail.validation.valid
     ? historyRows.items.find((row) => row.base_version === detail.content_version && row.status === "pending_review")
     : null;
+  const returnView = backView || (kind === "published" ? "published" : kind === "legacy" ? "legacy" : "queue");
+  const returnLabel = returnView === "legacy"
+    ? "existing lessons"
+    : returnView === "approved"
+      ? "approved lessons"
+      : returnView === "published"
+        ? "published lessons"
+        : returnView === "generation"
+          ? "AI requests"
+          : "review queue";
   return (
     <>
       <div className="heading-row review-navigation">
         <button
           className="text-button"
           onClick={() => navigate({
-            view: backView || (kind === "published" ? "published" : kind === "legacy" ? "legacy" : "queue"),
+            view: returnView,
           })}
         >
-          ← Back to {backView === "legacy" ? "existing lessons" : backView === "approved" ? "approved lessons" : backView === "published" ? "published lessons" : "review queue"}
+          ← Back to {returnLabel}
         </button>
         {position && <span className="muted">On this page: {position.current} of {position.total}</span>}
         <div className="review-navigation-actions">
@@ -371,7 +384,7 @@ export function Review({
       {readyCorrection && (
         <Notice>
           You are viewing the older published version. A newer correction is waiting for review. Its content and checks are separate from this version.{" "}
-          <button onClick={() => navigate({ view: "review", id: readyCorrection.id, kind: "revisions" })}>
+          <button onClick={() => navigate({ view: "review", id: readyCorrection.id, kind: "revisions", from: returnView })}>
             Review newer correction
           </button>
         </Notice>
@@ -536,7 +549,7 @@ export function Review({
                     className="history-row"
                     key={r.id}
                     onClick={() =>
-                      navigate({ view: "review", id: r.id, kind: "revisions" })
+                      navigate({ view: "review", id: r.id, kind: "revisions", from: returnView })
                     }
                   >
                     Revision #{shortId(r.id)} · base v{r.base_version}{" "}
@@ -615,12 +628,13 @@ export function Review({
                     checked={reviewConfirmed}
                     onChange={(e) => setReviewConfirmed(e.target.checked)}
                   />
-                  I checked the lesson, facts, source links, flashcard, and all three questions.
+                  I checked the facts, source links, flashcard, and all three questions.
                 </label>
               </fieldset>
             )}
             <Field title="Feedback (only needed for changes or a comment)">
               <textarea
+                aria-label="Review note or comment"
                 rows={5}
                 maxLength={4000}
                 value={note}
@@ -688,14 +702,16 @@ export function Review({
                 </button>
               )}
               {revision && detail.status === "pending_review" && can("review") && (
+                <button
+                  disabled={decisionBlocked || !noted}
+                  onClick={() => act("changes_requested")}
+                >
+                  Request changes
+                </button>
+              )}
+              {revision && detail.status === "pending_review" && can("review") && (
                 <details className="more-review-actions">
-                  <summary>More review actions</summary>
-                  <button
-                    disabled={decisionBlocked || !noted}
-                    onClick={() => act("changes_requested")}
-                  >
-                    Request changes
-                  </button>
+                  <summary>Other review actions</summary>
                   <button
                     className="danger"
                     disabled={decisionBlocked || !noted}
@@ -705,21 +721,22 @@ export function Review({
                   </button>
                 </details>
               )}
-              {can("review") && <details className="more-review-actions">
-                <summary>Add a comment or make a manual correction</summary>
+              {can("review") && (
                 <button
                   disabled={decisionBlocked || !noted}
                   onClick={() => act("comment")}
                 >
                   Add comment
                 </button>
+              )}
+              {can("review") && (
                 <button
                   disabled={decisionBlocked}
                   onClick={() => void beginEdit()}
                 >
                   Prepare manual correction
                 </button>
-              </details>}
+              )}
               {!revision &&
                 kind === "legacy" &&
                 detail.unchanged_legacy &&
@@ -833,6 +850,7 @@ export function Review({
                           view: "review",
                           kind: "revisions",
                           id: job.result_revision_id!,
+                          from: returnView,
                         })
                       }
                     >

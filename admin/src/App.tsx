@@ -17,13 +17,17 @@ export interface Route {
   view: string;
   id?: string;
   kind?: string;
+  from?: string;
 }
+const REVIEW_ORIGINS = new Set(["queue", "legacy", "approved", "published", "generation"]);
 function route(): Route {
   const p = new URLSearchParams(location.search);
+  const from = p.get("from") || undefined;
   return {
     view: p.get("view") || "queue",
     id: p.get("id") || undefined,
     kind: p.get("kind") || undefined,
+    from: from && REVIEW_ORIGINS.has(from) ? from : undefined,
   };
 }
 export function App({
@@ -181,6 +185,7 @@ export function App({
       view: next.view,
       ...(next.id ? { id: next.id } : {}),
       ...(next.kind ? { kind: next.kind } : {}),
+      ...(next.view === "review" && next.from ? { from: next.from } : {}),
     });
     history.pushState(null, "", "/?" + p);
     url.current = location.href;
@@ -367,7 +372,7 @@ export function App({
                   me={me}
                   id={current.id}
                   kind={current.kind || "revisions"}
-                  backView={journey?.view}
+                  backView={current.from || journey?.view}
                   nextLesson={nextLesson}
                   previousLesson={previousLesson}
                   position={journey ? { current: journey.index + 1, total: journey.items.length } : undefined}
@@ -376,7 +381,8 @@ export function App({
                     if (!currentJourney) return;
                     const item = currentJourney.items[currentJourney.index + step];
                     if (!item) return;
-                    if (navigate({ view: "review", id: item.id, kind: currentJourney.kind }))
+                    if (navigate({ view: "review", id: item.id, kind: currentJourney.kind,
+                      from: currentJourney.view }))
                       currentJourney.index += step;
                   }}
                   navigate={navigate}

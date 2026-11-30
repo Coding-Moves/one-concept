@@ -48,6 +48,7 @@ export function Review({
   const [detail, setDetail] = useState<Detail | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    [showNext, setShowNext] = useState(false),
     [note, setNote] = useState(""),
     [reviewConfirmed, setReviewConfirmed] = useState(false),
     [tab, setTab] = useState("lesson"),
@@ -109,6 +110,7 @@ export function Review({
     setEdit(null);
     setDirty(false);
     const action = (submitted.body as { action?: string }).action;
+    setShowNext(Boolean(nextLesson && ["submit", "approved", "approve_and_publish", "attest", "publish"].includes(action || "")));
     let notice = "Saved successfully.";
     if (action === "comment") notice = "Comment saved.";
     else if (action === "assign") notice = "Assignment saved.";
@@ -354,6 +356,13 @@ export function Review({
         <Badge status={detail.status} />
       </div>
       {notice && <Notice>{notice}</Notice>}
+      {showNext && nextLesson && (
+        <Notice>
+          <button className="primary" onClick={() => onMove(1)}>
+            Continue to next lesson: {nextLesson.title} →
+          </button>
+        </Notice>
+      )}
       {readyCorrection && (
         <Notice>
           You are viewing the older published version. A newer correction is waiting for review. Its content and checks are separate from this version.{" "}
@@ -601,18 +610,17 @@ export function Review({
                     checked={reviewConfirmed}
                     onChange={(e) => setReviewConfirmed(e.target.checked)}
                   />
-                  I checked the facts, objective, example, topic, flashcard,
-                  all three answers, every cited reference, and sensitive content.
+                  I checked the lesson, facts, source links, flashcard, and all three questions.
                 </label>
               </fieldset>
             )}
-            <Field title="Review note or comment">
+            <Field title="Feedback (only needed for changes or a comment)">
               <textarea
                 rows={5}
                 maxLength={4000}
                 value={note}
                 disabled={op.busy || !!op.pending}
-                placeholder="Optional for approval or submitting a draft. For changes or comments, explain what needs attention (at least 10 characters)."
+                placeholder="For changes or a comment, explain what needs attention (at least 10 characters)."
                 onChange={(e) => setNote(e.target.value)}
               />
             </Field>
@@ -675,7 +683,8 @@ export function Review({
                 </button>
               )}
               {revision && detail.status === "pending_review" && can("review") && (
-                <>
+                <details className="more-review-actions">
+                  <summary>More review actions</summary>
                   <button
                     disabled={decisionBlocked || !noted}
                     onClick={() => act("changes_requested")}
@@ -689,16 +698,23 @@ export function Review({
                   >
                     Reject revision
                   </button>
-                </>
+                </details>
               )}
-              {can("review") && (
+              {can("review") && <details className="more-review-actions">
+                <summary>Add a comment or make a manual correction</summary>
                 <button
                   disabled={decisionBlocked || !noted}
                   onClick={() => act("comment")}
                 >
                   Add comment
                 </button>
-              )}
+                <button
+                  disabled={decisionBlocked}
+                  onClick={() => void beginEdit()}
+                >
+                  Prepare manual correction
+                </button>
+              </details>}
               {!revision &&
                 kind === "legacy" &&
                 detail.unchanged_legacy &&
@@ -734,14 +750,6 @@ export function Review({
                     Request AI correction
                   </button>
                 )}
-              {can("review") && (
-                <button
-                  disabled={decisionBlocked}
-                  onClick={() => void beginEdit()}
-                >
-                  Prepare manual correction
-                </button>
-              )}
             </div>
             {(detail.status === "approved" ||
               (revision && detail.status === "published") ||

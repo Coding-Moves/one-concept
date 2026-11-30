@@ -12,6 +12,7 @@ claims as completed work.
 - Scope: one focused `develop` PR to stop newly generated legacy-card drafts from saving expiring Google grounding redirects, clearly block old temporary citations from being approved, and reduce friction in the review decision panel. It does not approve or publish lessons, change generation flags, alter mobile code, or release production.
 - Implementation: `f53ad13` resolves only `vertexaisearch.cloud.google.com` redirects immediately and stores the verified HTTPS destination; a missing, expired, looping, or unsafe destination rejects the draft with `source_missing` rather than leaving a future 404. The worker regression tests cover stable resolution and an expired redirect. Follow-up website work will keep legacy temporary links out of the clickable citation list and make the normal review path and next-lesson action clearer.
 - Validation: the worker test file passed (5 tests). Review-site unit/type/build validation is recorded with the website follow-up commit. Existing drafts that already contain temporary redirect URLs still require a normal human-requested correction; this change prevents newly generated drafts from creating the same failure.
+- Handoff: [PR #538](https://github.com/Coding-Moves/one-concept/pull/538) targets `develop`. It is intentionally limited to citation durability and the reviewer decision path; do not bulk-approve existing lessons or treat structural checks as fact verification.
 
 ### Reviewer workflow continuity — 2026-11-09 (active)
 

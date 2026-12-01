@@ -39,7 +39,7 @@ module.exports = {
         ? (process.env.STAGING_GOOGLE_SERVICES_FILE || './google-services.staging.json')
         : './google-services.json',
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: '#5558DB',
         foregroundImage: './assets/android-icon-foreground.png',
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',
@@ -58,7 +58,16 @@ module.exports = {
     web: {
       favicon: './assets/favicon.png',
     },
-    plugins: ['expo-font', 'expo-secure-store', 'expo-splash-screen', ['expo-camera', { cameraPermission: 'Allow One Concept to scan a profile QR code.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }], ['expo-image-picker', { photosPermission: 'Allow One Concept to choose a profile photo.', cameraPermission: 'Allow One Concept to take a profile photo.', microphonePermission: false }]],
+    plugins: ['expo-font', 'expo-secure-store', ['expo-splash-screen', {
+      backgroundColor: '#EEF0FF',
+      image: './assets/splash-icon.png',
+      imageWidth: 180,
+      resizeMode: 'contain',
+      dark: {
+        backgroundColor: '#15162A',
+        image: './assets/splash-icon.png',
+      },
+    }], ['expo-camera', { cameraPermission: 'Allow One Concept to scan a profile QR code.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }], ['expo-image-picker', { photosPermission: 'Allow One Concept to choose a profile photo.', cameraPermission: 'Allow One Concept to take a profile photo.', microphonePermission: false }]],
     extra: {
       appVariant: variant,
       eas: {

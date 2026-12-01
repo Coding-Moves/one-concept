@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">One Concept — One Focus app icon</title>
+  <desc id="desc">A premium indigo app icon with a sculpted numeral one and a golden insight orb.</desc>
+  <defs>
+    <linearGradient id="background" x1="144" y1="92" x2="866" y2="930" gradientUnits="userSpaceOnUse"><stop stop-color="#7C7FF4"/><stop offset=".48" stop-color="#585BD2"/><stop offset="1" stop-color="#30359F"/></linearGradient>
+    <linearGradient id="oneFace" x1="422" y1="257" x2="614" y2="781" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F7F8FF"/><stop offset="1" stop-color="#DDE3FF"/></linearGradient>
+    <linearGradient id="oneSide" x1="502" y1="366" x2="650" y2="775" gradientUnits="userSpaceOnUse"><stop stop-color="#ACB8FF"/><stop offset="1" stop-color="#7985E0"/></linearGradient>
+    <radialGradient id="orb" cx="0" cy="0" r="1" gradientTransform="translate(625 268) rotate(51) scale(100)" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF9DC"/><stop offset=".3" stop-color="#FEEA9A"/><stop offset=".73" stop-color="#F5B94D"/><stop offset="1" stop-color="#D98524"/></radialGradient>
+    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="34" stdDeviation="34" flood-color="#171948" flood-opacity=".32"/></filter>
+    <filter id="oneShadow" x="-45%" y="-35%" width="210%" height="190%"><feDropShadow dx="15" dy="29" stdDeviation="20" flood-color="#202566" flood-opacity=".42"/></filter>
+    <filter id="orbShadow" x="-70%" y="-70%" width="240%" height="240%"><feDropShadow dx="10" dy="18" stdDeviation="12" flood-color="#33265C" flood-opacity=".38"/></filter>
+    <clipPath id="tile"><rect x="54" y="54" width="916" height="916" rx="224"/></clipPath>
+  </defs>
+  <g filter="url(#tileShadow)"><rect x="54" y="54" width="916" height="916" rx="224" fill="url(#background)"/></g>
+  <g clip-path="url(#tile)">
+    <ellipse cx="354" cy="180" rx="430" ry="218" fill="#DDE2FF" fill-opacity=".18"/><ellipse cx="729" cy="859" rx="480" ry="278" fill="#20236F" fill-opacity=".24"/>
+    <path d="M72 733C239 660 341 774 482 749C644 720 731 535 954 576V998H72Z" fill="#262A88" fill-opacity=".22"/><path d="M133 191C293 70 512 89 647 169" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="27" stroke-linecap="round"/>
+    <circle cx="505" cy="532" r="304" fill="#252983" fill-opacity=".21"/><circle cx="505" cy="519" r="300" fill="none" stroke="#BFC8FF" stroke-opacity=".27" stroke-width="15"/><circle cx="505" cy="519" r="245" fill="#8991F5" fill-opacity=".12"/>
+    <g fill="none" stroke="url(#oneSide)" stroke-linecap="round" stroke-linejoin="round" filter="url(#oneShadow)"><path d="M388 405L510 284V739" stroke-width="132" transform="translate(24 39)"/></g>
+    <g fill="none" stroke="url(#oneFace)" stroke-linecap="round" stroke-linejoin="round"><path d="M388 405L510 284V739" stroke-width="132"/></g><path d="M424 377L510 292" fill="none" stroke="#FFFFFF" stroke-opacity=".58" stroke-width="17" stroke-linecap="round"/>
+    <g filter="url(#orbShadow)"><circle cx="654" cy="292" r="65" fill="url(#orb)"/><ellipse cx="633" cy="267" rx="23" ry="16" fill="#FFFFFF" fill-opacity=".67" transform="rotate(-32 633 267)"/></g>
+  </g>
+</svg>

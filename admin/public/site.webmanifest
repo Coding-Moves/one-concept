@@ -1,0 +1,11 @@
+{
+  "name": "One Concept Review",
+  "short_name": "One Concept",
+  "icons": [
+    { "src": "/one-concept-icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "theme_color": "#5558DB",
+  "background_color": "#EEF0FF",
+  "display": "standalone"
+}

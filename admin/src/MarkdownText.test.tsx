@@ -47,4 +47,20 @@ describe("lesson Markdown", () => {
     expect(html).toContain("<strong>machine-readable</strong>");
     expect(html).toContain("md-token-property");
   });
+
+  it("does not offer temporary Google grounding redirects as citations", () => {
+    const body = editableLesson({ title: "Transactions", summary: "A database transaction keeps related changes together.", example: "Payment and stock changes succeed together.", curriculum: {
+      objective: "Explain how a transaction keeps related database changes consistent.",
+      difficulty: 2,
+      prerequisites: [],
+      references: [{ title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" }],
+    } });
+    const html = renderToStaticMarkup(<LessonView body={body} links={[
+      { title: "Temporary Google source", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/expired" },
+      { title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" },
+    ]} />);
+    expect(html).toContain("PostgreSQL transactions");
+    expect(html).not.toContain("grounding-api-redirect");
+    expect(html).toContain("Request a correction before approving this lesson");
+  });
 });

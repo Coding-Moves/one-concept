@@ -40,6 +40,40 @@ test('legacy draft accepts only actual grounding metadata as references', async 
   assert.equal(result.title, source.title);
 });
 
+test('legacy drafting replaces temporary Google grounding redirects before saving', async () => {
+  const grounded = structuredClone(response);
+  grounded.candidates[0].groundingMetadata.groundingChunks = [{ web: {
+    uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/short-lived',
+    title: 'PostgreSQL transactions',
+  } }];
+  const requests = [];
+  const result = await generateLegacy(async (url, options) => {
+    requests.push({ url, options });
+    if (String(url).includes('vertexaisearch.cloud.google.com')) {
+      return new Response('', { status: 302, headers: {
+        location: 'https://docs.postgresql.org/current/tutorial-transactions.html',
+      } });
+    }
+    return Response.json(grounded);
+  }, { apiKey: 'fixture-key', model: 'gemini-3.1-flash-lite' },
+  source, 'Software Engineering', 'Databases');
+  assert.deepEqual(result.curriculum.references, [{ title: 'PostgreSQL transactions',
+    url: 'https://docs.postgresql.org/current/tutorial-transactions.html' }]);
+  assert.equal(requests[1].options.redirect, 'manual');
+});
+
+test('legacy drafting rejects an expired or unsafe Google grounding redirect', async () => {
+  const grounded = structuredClone(response);
+  grounded.candidates[0].groundingMetadata.groundingChunks = [{ web: {
+    uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/expired',
+    title: 'PostgreSQL transactions',
+  } }];
+  await assert.rejects(generateLegacy(async (url) => String(url).includes('vertexaisearch')
+    ? new Response('', { status: 404 }) : Response.json(grounded),
+  { apiKey: 'fixture-key', model: 'gemini-3.1-flash-lite' },
+  source, 'Software Engineering', 'Databases'), error => error.code === 'source_missing');
+});
+
 test('a source claimed inside the model JSON cannot replace grounding metadata', () => {
   const forged = structuredClone(response);
   forged.candidates[0].groundingMetadata.groundingChunks = [];

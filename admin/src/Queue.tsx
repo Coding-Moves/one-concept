@@ -258,7 +258,7 @@ export function Queue({
                 onClick={() => {
                   onStateChange(view, { search, topic, subtopic, status, assignee, urgency, pages });
                   onOpen(view, kind, data.items.map((row) => ({ id: row.id, title: row.title })), index);
-                  navigate({ view: "review", id: item.id, kind });
+                  navigate({ view: "review", id: item.id, kind, from: view });
                 }}
               >
                 <span className="lesson-icon" aria-hidden="true">

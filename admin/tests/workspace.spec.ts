@@ -55,6 +55,7 @@ test("reviewer can continue to the next lesson and return to the same filtered l
   await page.getByLabel("Subtopic", { exact: true }).selectOption({ label: "Databases" });
   await page.getByLabel("Search lessons").fill("Database");
   await openLesson(page);
+  await expect(page).toHaveURL(/\?view=review&.*from=queue/);
   await expect(page.getByText("On this page: 1 of 2")).toBeVisible();
   await checkAll(page);
   await page.getByRole("button", { name: "Approve and publish" }).click();
@@ -63,6 +64,7 @@ test("reviewer can continue to the next lesson and return to the same filtered l
   await expect(page.getByRole("heading", { name: "Database Indexes", exact: true }).first()).toBeVisible();
   await expect(page.getByText("On this page: 2 of 2")).toBeVisible();
   await page.getByRole("button", { name: "← Back to review queue" }).click();
+  await expect(page).toHaveURL(/\?view=queue$/);
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue(tid);
   await expect(page.getByLabel("Subtopic", { exact: true })).toHaveValue("40000000-0000-4000-8000-000000000001");
   await expect(page.getByLabel("Search lessons")).toHaveValue("Database");

@@ -19,6 +19,7 @@ type Source = {
   curriculum?: { prerequisites?: string[] } | null;
 };
 type Reference = { title: string; url: string };
+const GROUNDING_REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
 export type LegacyBody = {
   title: string;
   summary: string;
@@ -39,6 +40,18 @@ function record(value: unknown, code: LegacyError['code'] = 'package_invalid'):
   return value as Record<string, unknown>;
 }
 
+function safeReferenceUrl(value: string): string | null {
+  if (value.length > 2083) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== 'https:' || !host.includes('.') ||
+      host === 'localhost' || host.endsWith('.local') ||
+      host.endsWith('.internal') || host.startsWith('[') ||
+      /^\d+(?:\.\d+){3}$/.test(host) || url.username || url.password) return null;
+  return url.href;
+}
+
 function references(candidate: Record<string, unknown>): Reference[] {
   const metadata = candidate.groundingMetadata;
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
@@ -50,21 +63,42 @@ function references(candidate: Record<string, unknown>): Reference[] {
     const web = (chunk as Record<string, unknown>).web;
     if (!web || typeof web !== 'object' || Array.isArray(web)) continue;
     const item = web as Record<string, unknown>;
-    if (typeof item.uri !== 'string' || typeof item.title !== 'string' ||
-        item.uri.length > 2083) continue;
-    let url: URL;
-    try { url = new URL(item.uri); } catch { continue; }
-    const host = url.hostname.toLowerCase();
-    if (url.protocol !== 'https:' || !host.includes('.') ||
-        host === 'localhost' || host.endsWith('.local') ||
-        host.endsWith('.internal') || host.startsWith('[') ||
-        /^\d+(?:\.\d+){3}$/.test(host) || url.username || url.password) continue;
+    if (typeof item.uri !== 'string' || typeof item.title !== 'string') continue;
+    const url = safeReferenceUrl(item.uri);
+    if (!url) continue;
     const title = item.title.trim().slice(0, 200);
-    if (title.length < 3 || found.some(ref => ref.url === item.uri)) continue;
-    found.push({ title, url: item.uri });
+    if (title.length < 3 || found.some(ref => ref.url === url)) continue;
+    found.push({ title, url });
     if (found.length === 3) break;
   }
   return found;
+}
+
+async function stableReferences(fetcher: typeof fetch, refs: Reference[]): Promise<Reference[]> {
+  const stable: Reference[] = [];
+  for (const ref of refs) {
+    const hostname = new URL(ref.url).hostname.toLowerCase();
+    if (hostname !== GROUNDING_REDIRECT_HOST) {
+      stable.push(ref);
+      continue;
+    }
+    let response: Response;
+    try {
+      // Gemini's grounding URLs are short-lived. Resolve only Google's known
+      // redirect host, without following the destination, before storing it.
+      response = await fetcher(ref.url, {
+        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10000),
+      });
+    } catch { throw new LegacyError('source_missing'); }
+    const location = response.headers.get('location');
+    const target = location ? safeReferenceUrl(new URL(location, ref.url).href) : null;
+    if (!response.status.toString().startsWith('3') || !target ||
+        new URL(target).hostname.toLowerCase() === GROUNDING_REDIRECT_HOST) {
+      throw new LegacyError('source_missing');
+    }
+    stable.push({ ...ref, url: target });
+  }
+  return stable;
 }
 
 export function legacyPrompt(source: Source, topic: string, subtopic: string): string {
@@ -168,7 +202,14 @@ export async function generateLegacy(fetcher: typeof fetch, config: {
   try {
     const raw = await response.text();
     if (raw.length > 200000) throw new LegacyError('provider_error');
-    return parseLegacyResponse(JSON.parse(raw), source, config.model);
+    const parsed = parseLegacyResponse(JSON.parse(raw), source, config.model);
+    return {
+      ...parsed,
+      curriculum: {
+        ...parsed.curriculum,
+        references: await stableReferences(fetcher, parsed.curriculum.references),
+      },
+    };
   } catch (error) {
     if (error instanceof LegacyError) throw error;
     throw new LegacyError('provider_error');

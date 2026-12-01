@@ -161,6 +161,7 @@ export function Generation({
                     view: "review",
                     kind: "revisions",
                     id: j.result_revision_id || j.source_revision_id,
+                    from: "generation",
                   })
                 }
               >

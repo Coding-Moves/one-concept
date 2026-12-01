@@ -1305,7 +1305,10 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
             p_assignee_id: input.assigneeId, p_due_at: input.dueAt,
             p_has_due: input.hasDue, p_body_valid: bodyValid,
             p_auto_correction: config.editorialAutoCorrectionEnabled ?? true,
-            p_generation_enabled: Boolean(config.generationEnabled),
+            // Do not leave a correction request pending when the worker cannot
+            // contact Gemini or editorial work itself is disabled.
+            p_generation_enabled: Boolean(config.editorialEnabled &&
+              config.generationEnabled && config.providerConfigured),
             p_queue_limit: config.contentReviewBacklogLimit ?? 25,
             p_fingerprint: await editorialDigest({ resource: `revision:${revisionId}`,
               command: { request_id: input.requestId, note: input.note,

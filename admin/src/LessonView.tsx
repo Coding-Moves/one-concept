@@ -29,9 +29,10 @@ export function LessonView({
     ? curriculum.prerequisites.filter((slug): slug is string => typeof slug === "string")
     : [];
   const safeLinks = links.filter((link) => safeUrl(link.url));
-  const hasGroundingRedirect = safeLinks.some((link) =>
+  const groundingRedirects = safeLinks.filter((link) =>
     new URL(link.url).hostname === "vertexaisearch.cloud.google.com",
   );
+  const stableLinks = safeLinks.filter((link) => !groundingRedirects.includes(link));
   const flashcard = packageData?.flashcard;
   const questions = Array.isArray(packageData?.mcqs) ? packageData.mcqs : [];
   return (
@@ -66,10 +67,10 @@ export function LessonView({
           <p>No prerequisites.</p>
         )}
         <h3>References</h3>
-        {references.length && safeLinks.length ? (
+        {references.length && stableLinks.length ? (
           <>
             <ul>
-              {safeLinks.map((link, i) => (
+              {stableLinks.map((link, i) => (
                 <li key={i}>
                   <a
                     href={safeUrl(link.url)}
@@ -81,10 +82,12 @@ export function LessonView({
                 </li>
               ))}
             </ul>
-            {hasGroundingRedirect && (
-              <p className="muted">Some citations use Google redirect links. Open each one; replace any link that fails before approving this lesson.</p>
+            {groundingRedirects.length > 0 && (
+              <p className="muted">A temporary Google citation is not shown because it can expire and return a 404. Request a correction before approving this lesson.</p>
             )}
           </>
+        ) : groundingRedirects.length ? (
+          <p>References need a correction before this lesson can be approved. Its saved Google redirect is temporary and may have expired.</p>
         ) : <p>References need to be added and checked.</p>}
       </section>
       <section>

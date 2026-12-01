@@ -1,0 +1,4 @@
+[build]
+  base = "admin"
+  command = "npm run build"
+  publish = "dist"

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="512" viewBox="0 0 1600 512" role="img" aria-labelledby="title">
+  <title id="title">One Concept wordmark for light backgrounds</title>
+  <defs><linearGradient id="mark" x1="118" y1="90" x2="285" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#6C70E7"/><stop offset="1" stop-color="#383CB2"/></linearGradient><radialGradient id="orb" cx="0" cy="0" r="1" gradientTransform="translate(290 128) rotate(51) scale(44)" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF9DC"/><stop offset=".62" stop-color="#F5B94D"/><stop offset="1" stop-color="#D98524"/></radialGradient></defs>
+  <path d="M121 213L212 122V397" fill="none" stroke="url(#mark)" stroke-linecap="round" stroke-linejoin="round" stroke-width="82"/><circle cx="292" cy="128" r="39" fill="url(#orb)"/>
+  <text x="420" y="232" fill="#232553" font-family="Space Grotesk, Arial, sans-serif" font-size="126" font-weight="700" letter-spacing="-5">One Concept</text><text x="426" y="309" fill="#5558DB" font-family="Space Grotesk, Arial, sans-serif" font-size="34" font-weight="600" letter-spacing="7">BY CODING MOVES</text>
+</svg>

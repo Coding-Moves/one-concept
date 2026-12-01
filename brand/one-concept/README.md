@@ -12,6 +12,9 @@ making the learning app feel playful or noisy.
 site, and email files are raster exports of it or of its transparent adaptive
 foreground. Keep the symbol readable at small sizes: do not add text, squeeze
 the mark, recolor the numeral, or place the app tile on another rounded tile.
+The complete dimensions and replacement audit are in
+[ASSET_INVENTORY.md](ASSET_INVENTORY.md); ownership and licensing boundaries
+are recorded in [OWNERSHIP.md](OWNERSHIP.md).
 
 ## Usage
 
@@ -22,6 +25,7 @@ the mark, recolor the numeral, or place the app tile on another rounded tile.
 | Splash and web favicon | `mobile/assets/splash-icon.png`, `mobile/assets/favicon.png` | Full tile; splash retains generous surrounding space. |
 | Review site and Auth email | `admin/public/one-concept-icon.png` | Public stable URL used by the email templates. |
 | Review-site install prompt | `admin/public/icon-192.png`, `admin/public/icon-512.png` | Standard manifest exports. |
+| Social sharing | `admin/public/one-concept-social.png` | Open Graph preview derived from `one-focus-social-card.svg`. |
 
 The supporting wordmark uses the app's existing Space Grotesk typeface in UI
 and email-safe system sans serif in email. Use “One Concept” as live text next

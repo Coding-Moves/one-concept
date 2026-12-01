@@ -710,16 +710,13 @@ export function Review({
                 </button>
               )}
               {revision && detail.status === "pending_review" && can("review") && (
-                <details className="more-review-actions">
-                  <summary>Other review actions</summary>
-                  <button
-                    className="danger"
-                    disabled={decisionBlocked || !noted}
-                    onClick={() => act("rejected")}
-                  >
-                    Reject revision
-                  </button>
-                </details>
+                <button
+                  className="danger"
+                  disabled={decisionBlocked || !noted}
+                  onClick={() => act("rejected")}
+                >
+                  Reject revision
+                </button>
               )}
               {can("review") && (
                 <button

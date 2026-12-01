@@ -21,6 +21,7 @@ the mark, recolor the numeral, or place the app tile on another rounded tile.
 | Android adaptive icon | `mobile/assets/android-icon-*.png` | System masks the solid indigo background and transparent foreground. |
 | Splash and web favicon | `mobile/assets/splash-icon.png`, `mobile/assets/favicon.png` | Full tile; splash retains generous surrounding space. |
 | Review site and Auth email | `admin/public/one-concept-icon.png` | Public stable URL used by the email templates. |
+| Review-site install prompt | `admin/public/icon-192.png`, `admin/public/icon-512.png` | Standard manifest exports. |
 
 The supporting wordmark uses the app's existing Space Grotesk typeface in UI
 and email-safe system sans serif in email. Use “One Concept” as live text next

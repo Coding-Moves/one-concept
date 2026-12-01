@@ -34,11 +34,10 @@ to the mark so it remains accessible when images are blocked.
 ## Provenance
 
 The paths, gradients, and composition in this directory were created for One
-Concept in 2026. They do not include stock art, third-party icon geometry, or
-an AI-generated image. The assets are copyright Coding Moves; this repository
-does not grant a trademark licence or claim trademark registration. Space
-Grotesk remains governed by its own included font licence where the product
-uses it.
+Concept in 2026. They do not include stock art or third-party icon geometry.
+The assets are held for Coding Moves; this repository does not grant a
+trademark licence or claim trademark registration. Space Grotesk remains
+governed by its own included font licence where the product uses it.
 
 ## Release note
 

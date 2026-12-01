@@ -1,8 +1,9 @@
 # Ownership and licence record
 
 The One Focus vector paths and raster exports in `brand/one-concept/` were
-commissioned for the One Concept product. Coding Moves is the intended owner of
-the artwork and all repository copies are controlled in this repository.
+authored as editable repository files for the One Concept product. Coding Moves
+is the intended owner of the artwork and all repository copies are controlled
+in this repository.
 
 No stock image, icon pack, third-party logo, or externally sourced artwork was
 used in these files. The only typeface named in the optional SVG lockups is

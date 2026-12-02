@@ -33,6 +33,7 @@ link's build current automatically.
 
 ## Documentation
 
+- [Android first run](docs/ANDROID_FIRST_RUN.md) — install, account, daily learning, reminders, and update help
 - [Architecture](docs/ARCHITECTURE.md) — how the pieces fit, selection, reminders, security
 - [Roadmap](docs/ROADMAP.md) — shipped phases and what's next
 - [Backend](backend/README.md) — API endpoints, auth, running locally

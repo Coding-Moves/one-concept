@@ -14,17 +14,20 @@ export function pagesHeaders(config: Pick<ReturnType<typeof readConfig>, "apiUrl
 `;
 }
 
-// Cloudflare Pages automatically serves /account -> account.html, directory
-// indexes (/confirmed, /reset-password, /privacy), and SPA fallback -> /index.html
-// (when no 404.html exists). It strips .html extensions on physical files, so
-// privacy.html and about.html are relocated under review-privacy/ and
-// review-about/ during Cloudflare builds and rewritten here with 200 to prevent
-// /privacy.html from redirecting onto the learner /privacy policy.
+// Cloudflare Pages automatically serves extensionless paths from flat .html
+// files (e.g. /account -> account.html) and falls back unknown paths to
+// /index.html (when no 404.html exists). Rewrite (200) targets must use
+// canonical extensionless paths rather than .html or /index.html; otherwise
+// Cloudflare's asset normalizer issues a 308 redirect that drops /p/:token
+// segments and redirects /account/callback away from its expected pathname.
+// Static rules stay above placeholder rules (/p/:token) for optimal matching.
 export function cloudflarePagesRedirects(): string {
-  return `/account/callback  /account.html              200
-/p/:token          /p/index.html              200
-/privacy.html      /review-privacy/index.html 200
-/about.html        /review-about/index.html   200
-/about             /review-about/index.html   200
+  return `/account/callback  /account          200
+/privacy           /learner-privacy  200
+/privacy/          /learner-privacy  200
+/privacy.html      /review-privacy   200
+/about.html        /review-about     200
+/about             /review-about     200
+/p/:token          /p                200
 `;
 }

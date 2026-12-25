@@ -2713,16 +2713,25 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
                 p_user_id: userId, p_avatar_key: key, p_compact: compact, p_today: null,
               }, config, fetcher) as JsonObject | null;
             } catch (error) {
-              await deleteOldAvatar(key, userId, config, fetcher);
+              // Only clean up the uploaded object when PostgREST definitely
+              // rejected the RPC before commit (4xx). On timeout, network, or
+              // 5xx errors Postgres may have committed profiles.avatar_url=key;
+              // deleting key would break the saved photo, while any true orphan
+              // is still purged by DELETE /v1/me's prefix scan.
+              if (error instanceof UpstreamError && error.status >= 400 && error.status < 500) {
+                await deleteOldAvatar(key, userId, config, fetcher);
+              }
               throw error;
             }
             if (data?.error === 'account_deleting') {
               await deleteOldAvatar(key, userId, config, fetcher);
               return httpError(409, 'Account deletion is in progress.', cors);
             }
-            if (data === null || data.error === 'invalid'
-              || typeof data.state !== 'object' || data.state === null || Array.isArray(data.state)) {
+            if (data === null || data.error === 'invalid') {
               await deleteOldAvatar(key, userId, config, fetcher);
+              return unavailable(cors);
+            }
+            if (typeof data.state !== 'object' || data.state === null || Array.isArray(data.state)) {
               return unavailable(cors);
             }
             await deleteOldAvatar(data.old_avatar_ref, userId, config, fetcher);

@@ -164,6 +164,66 @@ test('avatar writes reject with 409 during account deletion and keep lease on up
   assert.match(logs[0], /storage:0:avatar-upload:timeout/);
 });
 
+test('avatar preserves uploaded object on ambiguous set_avatar RPC failure and rolls back on definite rejection', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'error', line => logs.push(line));
+  const auth = { authorization: 'Bearer user-token' };
+
+  // Timeout, network error, or 5xx from edge_api_set_avatar may have committed profiles.avatar_url:
+  // preserve the uploaded Storage object and still release the upload lease.
+  for (const mode of ['timeout', 'status503', 'badState']) {
+    const calls = [];
+    const handler = createHandler(config, async (url, init) => {
+      calls.push({ url, method: init?.method });
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('edge_api_avatar_upload_begin')) return Response.json({ allowed: true });
+      if (url.includes('/storage/v1/object/profile-avatars/avatars/')) return Response.json({ Key: 'ok' });
+      if (url.endsWith('edge_api_set_avatar')) {
+        if (mode === 'timeout') throw Object.assign(new Error('rpc-timeout'), { name: 'TimeoutError' });
+        if (mode === 'status503') return new Response('gateway-error', { status: 503 });
+        return Response.json({ state: null });
+      }
+      if (url.endsWith('edge_api_avatar_op_end')) return Response.json(true);
+      throw new Error(`Must not delete uploaded object on ${mode}: ${url}`);
+    }, async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]));
+    const res = await handler(request('/v1/me/avatar', {
+      method: 'PUT', headers: { ...auth, 'content-type': 'image/jpeg' },
+      body: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]),
+    }));
+    assert.equal(res.status, 503);
+    assert.equal(calls.some(c => c.url.endsWith('/storage/v1/object/profile-avatars') && c.method === 'DELETE'), false);
+    assert.ok(calls.some(c => c.url.endsWith('edge_api_avatar_op_end')));
+  }
+
+  // Definite non-commit (400 HTTP error, null profile, or invalid payload) rolls back the uploaded object.
+  for (const mode of ['status400', 'nullProfile', 'invalidError']) {
+    const calls = [];
+    const handler = createHandler(config, async (url, init) => {
+      calls.push({ url, method: init?.method });
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('edge_api_avatar_upload_begin')) return Response.json({ allowed: true });
+      if (url.includes('/storage/v1/object/profile-avatars/avatars/')) return Response.json({ Key: 'ok' });
+      if (url.endsWith('edge_api_set_avatar')) {
+        if (mode === 'status400') return new Response('bad-request', { status: 400 });
+        if (mode === 'nullProfile') return Response.json(null);
+        return Response.json({ error: 'invalid' });
+      }
+      if (url.endsWith('/storage/v1/object/profile-avatars') && init?.method === 'DELETE') {
+        return Response.json([]);
+      }
+      if (url.endsWith('edge_api_avatar_op_end')) return Response.json(true);
+      throw new Error(`Unexpected call on ${mode}: ${url}`);
+    }, async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]));
+    const res = await handler(request('/v1/me/avatar', {
+      method: 'PUT', headers: { ...auth, 'content-type': 'image/jpeg' },
+      body: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]),
+    }));
+    assert.equal(res.status, 503);
+    assert.ok(calls.some(c => c.url.endsWith('/storage/v1/object/profile-avatars') && c.method === 'DELETE'));
+    assert.ok(calls.some(c => c.url.endsWith('edge_api_avatar_op_end')));
+  }
+});
+
 test('avatar normalization failures are distinguishable from Storage failures', async (t) => {
   const logs = [];
   t.mock.method(console, 'error', line => logs.push(line));

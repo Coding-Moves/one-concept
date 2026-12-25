@@ -133,7 +133,10 @@ async def snapshot(connection) -> dict:
             'edge_api_editorial_concept_action',
             'edge_api_editorial_revision_token',
             'edge_api_editorial_revision_action',
-            'edge_api_set_avatar','edge_api_request_retry_after')""",
+            'edge_api_set_avatar','edge_api_account_deletion_check',
+            'edge_api_request_retry_after',
+            'reject_weekly_quiz_attempt_mutation',
+            'reject_subtopic_quiz_attempt_mutation')""",
     }
     result = {}
     for kind, query in queries.items():

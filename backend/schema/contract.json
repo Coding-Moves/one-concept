@@ -136,7 +136,8 @@
     "0134_editorial_reviewer_removal.sql": "0dd9748ce7b6b9e9f754d1f0f7071b47418c0d9ab4aa71fe1a6b3452df4bd2be",
     "0135_optional_authenticator_email_copy.sql": "4001debc2422f6a2496f2c3805ba2ec6508a65a3ae9fbc4472252a283edcbda3",
     "0136_editorial_reinvite_unconfirmed.sql": "d91f5247c4d0395a744255a2985ed14a31d0f4f22663a3e40a950492851780fa",
-    "0137_editorial_queue_current_versions.sql": "052cf96ba439cf3e06e19f20f38cc4c44bc4ef8d3574644a903a91c538b02ac8"
+    "0137_editorial_queue_current_versions.sql": "052cf96ba439cf3e06e19f20f38cc4c44bc4ef8d3574644a903a91c538b02ac8",
+    "0138_account_deletion.sql": "2f0256d742b151abe27b383b60d3685f5e2747d6a318c4de5f6218af6260a8f5"
   },
   "schema": {
     "columns": {
@@ -3009,11 +3010,11 @@
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_quiz_id_fkey": {
-        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.subtopic_quizzes(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.subtopic_quizzes(id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_quiz_owner_fkey": {
-        "definition": "FOREIGN KEY (quiz_id, user_id) REFERENCES public.subtopic_quizzes(id, user_id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id, user_id) REFERENCES public.subtopic_quizzes(id, user_id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_user_id_fkey": {
@@ -3021,7 +3022,7 @@
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_completion_owner_fkey": {
-        "definition": "FOREIGN KEY (subtopic_completion_id, user_id) REFERENCES public.user_subtopic_completions(id, user_id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (subtopic_completion_id, user_id) REFERENCES public.user_subtopic_completions(id, user_id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_id_user_id_key": {
@@ -3037,7 +3038,7 @@
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_subtopic_completion_id_fkey": {
-        "definition": "FOREIGN KEY (subtopic_completion_id) REFERENCES public.user_subtopic_completions(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (subtopic_completion_id) REFERENCES public.user_subtopic_completions(id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_user_id_fkey": {
@@ -3169,7 +3170,7 @@
         "validated": true
       },
       "weekly_quiz_attempts.weekly_quiz_attempts_quiz_id_fkey": {
-        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.weekly_quizzes(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.weekly_quizzes(id) ON DELETE CASCADE",
         "validated": true
       },
       "weekly_quiz_attempts.weekly_quiz_attempts_user_id_fkey": {
@@ -3212,6 +3213,9 @@
     "functions": {
       "capture_editorial_notification": {
         "definition": "CREATE OR REPLACE FUNCTION public.capture_editorial_notification()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\ndeclare changed boolean; hours integer;\nbegin\n  changed := TG_OP='INSERT';\n  if TG_OP='UPDATE' then\n    changed := new.assigned_to is distinct from old.assigned_to\n      or new.review_due_at is distinct from old.review_due_at\n      or (new.status in ('draft','pending_review')) <> (old.status in ('draft','pending_review'));\n  end if;\n  if changed then\n    new.notification_epoch := coalesce(new.notification_epoch,0)+1;\n    if new.assigned_to is not null and new.status in ('draft','pending_review') then\n      new.review_assigned_at := statement_timestamp();\n      if new.review_due_at is null then\n        select deadline_hours into hours from public.editorial_notification_policy;\n        new.review_due_at := statement_timestamp() + make_interval(hours=>hours);\n      end if;\n    end if;\n  end if;\n  return new;\nend $function$\n"
+      },
+      "edge_api_account_deletion_check": {
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_account_deletion_check(p_user_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_avatar_ref text;\nbegin\n  if p_user_id is null then\n    return jsonb_build_object('error', 'invalid');\n  end if;\n  if exists (select 1 from public.editorial_memberships where user_id = p_user_id)\n     or exists (select 1 from public.editorial_legacy_batches where requested_by = p_user_id) then\n    return jsonb_build_object('allowed', false, 'reason', 'editorial_account');\n  end if;\n  select avatar_url into v_avatar_ref\n    from public.profiles\n   where id = p_user_id;\n  return jsonb_build_object('allowed', true, 'avatar_ref', v_avatar_ref);\nend;\n$function$\n"
       },
       "edge_api_achievements": {
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_achievements(p_user_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_stats jsonb;\n  v_existing text[];\n  v_items jsonb;\nbegin\n  -- Match first-request bootstrap without creating a daily assignment.\n  insert into public.profiles(id, display_name)\n  select p_user_id, split_part(u.email, '@', 1)\n    from auth.users u where u.id = p_user_id\n  on conflict(id) do nothing;\n  insert into public.notification_preferences(user_id) values (p_user_id)\n  on conflict(user_id) do nothing;\n  perform id from public.profiles where id = p_user_id for update;\n  if not found then return null; end if;\n\n  select coalesce(array_agg(achievement_code), '{}'::text[]) into v_existing\n    from public.user_achievements where user_id = p_user_id;\n  perform public.edge_api_award_eligible(p_user_id);\n  -- Awards discovered on collection are historical reconciliation, not a new tap.\n  update public.user_achievements set source = 'history'\n   where user_id = p_user_id and not (achievement_code = any(v_existing));\n  v_stats := public.edge_api_stats(p_user_id);\n\n  with counts as (\n    select 'completed_concepts'::text as metric, count(*)::integer as value\n      from public.user_concept_completions where user_id = p_user_id\n    union all\n    select 'completed_reviews', count(*)::integer from public.daily_reviews\n      where user_id = p_user_id and completed_at is not null\n    union all\n    select 'weekly_quizzes_completed', count(*)::integer from (\n      select quiz_id from public.weekly_quiz_attempts where user_id = p_user_id group by quiz_id\n    ) quizzes\n    union all\n    select 'weekly_perfect_scores', count(*)::integer from (\n      select a.quiz_id from public.weekly_quiz_attempts a\n      join public.weekly_quizzes q on q.id = a.quiz_id and q.user_id = a.user_id\n      where a.user_id = p_user_id and a.correct_count = jsonb_array_length(q.questions)\n      group by a.quiz_id\n    ) quizzes\n    union all\n    select 'completed_subtopics', count(*)::integer from (\n      select subtopic_id from public.user_subtopic_completions\n      where user_id = p_user_id group by subtopic_id\n    ) subtopics\n  ), rows as (\n    select d.*, a.earned_on, a.source, a.seen_at,\n      case when d.metric = 'consecutive_days' then (v_stats->>'current')::integer\n           else coalesce(c.value, 0) end as progress\n      from public.achievement_definitions d\n      left join public.user_achievements a\n        on a.achievement_code = d.code and a.user_id = p_user_id\n      left join counts c on c.metric = d.metric\n  )\n  select coalesce(jsonb_agg(jsonb_build_object(\n    'code', code, 'metric', metric, 'threshold', threshold,\n    'name', name, 'description', description, 'artwork_key', artwork_key,\n    'category', category, 'requirement', requirement,\n    'show_progress', show_progress,\n    'progress', case when show_progress then least(progress, threshold) else null end,\n    'earned_on', earned_on, 'source', source, 'seen_at', seen_at\n  ) order by sort_order, code), '[]'::jsonb) into v_items from rows;\n  return jsonb_build_object(\n    'current_streak', (v_stats->>'current')::integer,\n    'longest_streak', (v_stats->>'longest')::integer,\n    'items', v_items\n  );\nend\n$function$\n"
@@ -3446,6 +3450,12 @@
       },
       "protect_reviewed_revision_body": {
         "definition": "CREATE OR REPLACE FUNCTION public.protect_reviewed_revision_body()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\nbegin\n  if (new.body,new.concept_id,new.base_version) is distinct from\n     (old.body,old.concept_id,old.base_version)\n     and exists(select 1 from public.editorial_revision_events where revision_id=old.id) then\n    raise exception 'Reviewed revisions are immutable; create a new revision';\n  end if;\n  return new;\nend $function$\n"
+      },
+      "reject_subtopic_quiz_attempt_mutation": {
+        "definition": "CREATE OR REPLACE FUNCTION public.reject_subtopic_quiz_attempt_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if tg_op = 'DELETE'\n     and not exists (select 1 from public.profiles where id = old.user_id) then\n    return old;\n  end if;\n  raise exception 'subtopic quiz attempts are immutable';\nend;\n$function$\n"
+      },
+      "reject_weekly_quiz_attempt_mutation": {
+        "definition": "CREATE OR REPLACE FUNCTION public.reject_weekly_quiz_attempt_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if tg_op = 'DELETE'\n     and not exists (select 1 from public.profiles where id = old.user_id) then\n    return old;\n  end if;\n  raise exception 'weekly quiz attempts are immutable';\nend;\n$function$\n"
       },
       "touch_updated_at": {
         "definition": "CREATE OR REPLACE FUNCTION public.touch_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nbegin\n  new.updated_at = now();\n  return new;\nend;\n$function$\n"

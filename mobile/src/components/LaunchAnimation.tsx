@@ -99,15 +99,30 @@ export function LaunchAnimation({ onDone }: { onDone: () => void }) {
     <Animated.View
       testID="launch-animation"
       style={[styles.cover, { opacity: cover }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      accessible
+      accessibilityViewIsModal
+      accessibilityLabel="One Concept"
+      aria-modal
+      importantForAccessibility="yes"
     >
       <StatusBar style="light" />
-      <View style={styles.mark}>
+      <View
+        style={styles.mark}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
         <Animated.Image source={LEFT_PAGE} style={[styles.page, turn]} fadeDuration={0} onLoad={imageSettled} onError={imageSettled} />
         <Animated.Image source={RIGHT_PAGE} style={[styles.page, turn]} fadeDuration={0} onLoad={imageSettled} onError={imageSettled} />
       </View>
-      <Animated.View style={[styles.name, nameMotion]}>
+      <Animated.View
+        style={[styles.name, nameMotion]}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
         <Image source={WORDMARK} style={styles.wordmark} fadeDuration={0} onLoad={imageSettled} onError={imageSettled} />
       </Animated.View>
     </Animated.View>

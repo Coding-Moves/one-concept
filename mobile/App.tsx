@@ -96,7 +96,7 @@ function tabIcon(focusedName: IoniconName, name: IoniconName) {
   );
 }
 
-function ThemedApp() {
+function ThemedApp({ launching }: { launching: boolean }) {
   const { colors, mode } = useTheme();
   const { loading, session } = useAuth();
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
@@ -168,8 +168,8 @@ function ThemedApp() {
         </RootStack.Navigator>
         </NavigationContainer>
       </View>
-      <AchievementCelebration paused={Boolean(whatsNew.entry)} />
-      {whatsNew.entry && (
+      <AchievementCelebration paused={launching || Boolean(whatsNew.entry)} />
+      {!launching && whatsNew.entry && (
         <WhatsNewCard entry={whatsNew.entry} onDismiss={whatsNew.dismiss} />
       )}
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
@@ -241,23 +241,31 @@ export default function App() {
 
   return (
     <View style={{ flex: 1 }}>
-      <AppRecoveryBoundary>
-        <SafeAreaProvider>
-          <ThemeProvider>
-            {!isApiConfigured() || !isSupabaseConfigured ? <ConfigurationState /> : (
-              <ConnectivityProvider>
-                <AuthProvider>
-                  <ProgressProvider>
-                    <AchievementsProvider>
-                      <ThemedApp />
-                    </AchievementsProvider>
-                  </ProgressProvider>
-                </AuthProvider>
-              </ConnectivityProvider>
-            )}
-          </ThemeProvider>
-        </SafeAreaProvider>
-      </AppRecoveryBoundary>
+      <View
+        testID="app-content"
+        style={{ flex: 1, pointerEvents: launching ? 'none' : 'auto' }}
+        accessibilityElementsHidden={launching}
+        importantForAccessibility={launching ? 'no-hide-descendants' : 'auto'}
+        aria-hidden={launching || undefined}
+      >
+        <AppRecoveryBoundary>
+          <SafeAreaProvider>
+            <ThemeProvider>
+              {!isApiConfigured() || !isSupabaseConfigured ? <ConfigurationState /> : (
+                <ConnectivityProvider>
+                  <AuthProvider>
+                    <ProgressProvider>
+                      <AchievementsProvider>
+                        <ThemedApp launching={launching} />
+                      </AchievementsProvider>
+                    </ProgressProvider>
+                  </AuthProvider>
+                </ConnectivityProvider>
+              )}
+            </ThemeProvider>
+          </SafeAreaProvider>
+        </AppRecoveryBoundary>
+      </View>
       {launching && <LaunchAnimation onDone={endLaunch} />}
     </View>
   );

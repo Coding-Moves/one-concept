@@ -41,6 +41,13 @@ test('public browser links redirect to hosted pages without exposing credentials
   assert.equal(privacy.status, 302);
   assert.equal(privacy.headers.get('location'),
     'https://review.oneconcept.codingmoves.com/privacy');
+  const deleteAccount = await handler(request('/delete-account?ignored=1'));
+  assert.equal(deleteAccount.status, 302);
+  assert.equal(deleteAccount.headers.get('location'),
+    'https://review.oneconcept.codingmoves.com/delete-account');
+  assert.equal(deleteAccount.headers.get('cache-control'), 'no-store');
+  assert.equal(deleteAccount.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal((await handler(request('/delete-account', { method: 'POST' }))).status, 405);
   const rejected = await handler(request('/reset-password', { method: 'POST' }));
   assert.equal(rejected.status, 405);
   assert.equal(rejected.headers.get('allow'), 'GET');
@@ -59,6 +66,8 @@ test('public browser links can override the first-party origin without leaking f
   assert.doesNotMatch(callback.headers.get('location'), /secret|#/);
   const privacy = await handler(request('/privacy'));
   assert.equal(privacy.headers.get('location'), `${site}/privacy`);
+  const deleteAccount = await handler(request('/delete-account'));
+  assert.equal(deleteAccount.headers.get('location'), `${site}/delete-account`);
   for (const invalid of [
     'http://review.oneconcept.codingmoves.com',
     `${site}/account`, `${site}/`, `${site}?next=evil`,
@@ -2761,6 +2770,107 @@ test('upstream failures are generic and do not reveal secrets', async () => {
     assert.equal(logs.join(' ').includes('private-upstream-url'), false);
   } finally {
     console.error = originalLog;
+  }
+});
+
+test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-deletes learner accounts', async () => {
+  const avatarKey = `avatars/${userId}/${'a'.repeat(32)}.jpg`;
+  const headers = {
+    authorization: 'Bearer account-token',
+    'content-type': 'application/json',
+  };
+
+  // Invalid confirmation payloads fail before any DB, Auth Admin, or Storage call.
+  const invalidCalls = [];
+  const invalidHandler = createHandler(config, async (url) => {
+    invalidCalls.push(url);
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+    throw new Error(`Unexpected upstream call: ${url}`);
+  });
+  for (const body of ['', '{}', '{"confirm":"delete"}', '{"confirm":"DELETE","extra":true}']) {
+    const res = await invalidHandler(request('/v1/me', { method: 'DELETE', headers, body }));
+    assert.equal(res.status, 422);
+  }
+  assert.equal(invalidCalls.length, 4);
+
+  // Editorial accounts receive 409 without touching Auth Admin or Storage.
+  const editorialCalls = [];
+  const editorialHandler = createHandler(config, async (url) => {
+    editorialCalls.push(url);
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      return Response.json({ allowed: false, reason: 'editorial_account' });
+    }
+    throw new Error(`Unexpected upstream call: ${url}`);
+  });
+  const blocked = await editorialHandler(request('/v1/me', {
+    method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+  }));
+  assert.equal(blocked.status, 409);
+  assert.match((await blocked.json()).detail, /contact@codingmoves\.com/);
+  assert.equal(editorialCalls.length, 2);
+
+  // Learner account hard-deletes via Auth Admin, then cleans up avatar in Storage.
+  const calls = [];
+  const okHandler = createHandler(config, async (url, init) => {
+    calls.push({ url, method: init?.method, body: init?.body, headers: init?.headers });
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      return Response.json({ allowed: true, avatar_ref: avatarKey });
+    }
+    if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
+      assert.equal(init?.method, 'DELETE');
+      assert.deepEqual(JSON.parse(String(init?.body)), { should_soft_delete: false });
+      return Response.json({});
+    }
+    if (url.endsWith('/storage/v1/object/profile-avatars')) {
+      assert.equal(init?.method, 'DELETE');
+      assert.deepEqual(JSON.parse(String(init?.body)), { prefixes: [avatarKey] });
+      return Response.json([]);
+    }
+    throw new Error(`Unexpected upstream call: ${url}`);
+  });
+  const deleted = await okHandler(request('/v1/me', {
+    method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+  }));
+  assert.equal(deleted.status, 204);
+  assert.equal(deleted.headers.get('cache-control'), 'no-store');
+  assert.equal(deleted.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+  assert.deepEqual(calls.map(c => c.url), [
+    `${config.supabaseUrl}/auth/v1/user`,
+    `${config.supabaseUrl}/rest/v1/rpc/edge_api_account_deletion_check`,
+    `${config.supabaseUrl}/auth/v1/admin/users/${userId}`,
+    `${config.supabaseUrl}/storage/v1/object/profile-avatars`,
+  ]);
+
+  // Auth Admin failure returns 503 with no leaked details and never deletes Storage avatar.
+  const logs = [];
+  const originalError = console.error;
+  console.error = line => logs.push(line);
+  try {
+    const failedCalls = [];
+    const failHandler = createHandler(config, async (url) => {
+      failedCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+        return Response.json({ allowed: true, avatar_ref: avatarKey });
+      }
+      if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
+        return new Response('sensitive-auth-error', { status: 500 });
+      }
+      throw new Error(`Storage must not be called on Auth failure: ${url}`);
+    });
+    const failed = await failHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(failed.status, 503);
+    const bodyText = await failed.text();
+    assert.equal(bodyText.includes('sensitive-auth-error'), false);
+    assert.equal(bodyText.includes(config.serviceRoleKey), false);
+    assert.equal(failedCalls.length, 3);
+    assert.match(logs[0], /auth:500:delete-user:status/);
+  } finally {
+    console.error = originalError;
   }
 });
 

@@ -28,6 +28,7 @@ export function cloudflarePagesRedirects(): string {
 /privacy.html      /review-privacy   200
 /about.html        /review-about     200
 /about             /review-about     200
+/delete-account/   /delete-account   200
 /p/:token          /p                200
 `;
 }

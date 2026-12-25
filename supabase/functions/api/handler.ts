@@ -172,7 +172,7 @@ function editorialClaims(token: string, verifiedUserId: string): {
   } catch { return null; }
 }
 
-async function rpc(name: 'edge_api_request_retry_after' | 'edge_api_health' | 'edge_api_topics' | 'edge_api_concept' | 'edge_api_set_interaction' | 'edge_api_notifications' | 'edge_api_set_notifications' | 'edge_api_push_token' | 'edge_api_stats' | 'edge_api_history' | 'edge_api_saved' | 'edge_api_subtopic_progress' | 'edge_api_analytics' | 'edge_api_mark_subtopics_seen' | 'edge_api_daily' | 'edge_api_complete_daily' | 'edge_api_achievements' | 'edge_api_achievements_seen' | 'edge_api_complete_review' | 'edge_api_state' | 'edge_api_set_topics' | 'edge_api_patch_profile' | 'edge_api_set_avatar' | 'edge_api_account_deletion_check' | 'edge_api_sharing_get' | 'edge_api_sharing_put' | 'edge_api_public_profile' | 'edge_api_connection_settings_get' | 'edge_api_connection_settings_put' | 'edge_api_connections' | 'edge_api_connection_status' | 'edge_api_connection_request' | 'edge_api_connection_block_token' | 'edge_api_connection_action' | 'edge_api_connection_unblock' | 'edge_api_relationship_status' | 'edge_api_relationship_connect' | 'edge_api_relationship_remove' | 'edge_api_relationship_block' | 'edge_api_relationships' | 'edge_api_weekly_quiz' | 'edge_api_submit_weekly_quiz' | 'edge_api_subtopic_quiz' | 'edge_api_submit_subtopic_quiz' | 'edge_api_subtopic_quiz_attempts' | 'edge_api_editorial_me' | 'edge_api_editorial_reviewers' | 'edge_api_editorial_taxonomy' | 'edge_api_editorial_activity' | 'edge_api_editorial_legacy_entries' | 'edge_api_editorial_queue' | 'edge_api_editorial_revision_history' | 'edge_api_editorial_generation_jobs' | 'edge_api_editorial_generation_job' | 'edge_api_editorial_cancel_generation_job' | 'edge_api_editorial_generation_supply' | 'edge_api_editorial_legacy_eligibility' | 'edge_api_editorial_concept_timeline' | 'edge_api_editorial_legacy_batches' | 'edge_api_editorial_legacy_batch_action' | 'edge_api_editorial_create_legacy_batch' | 'edge_api_editorial_request_generation' | 'edge_api_editorial_concept_detail_source' | 'edge_api_editorial_revision_detail_source' | 'edge_api_editorial_stage_revision' | 'edge_api_editorial_revision_generation' | 'edge_api_editorial_concept_action' | 'edge_api_editorial_revision_action' | 'edge_api_editorial_notification_policy' | 'edge_api_editorial_notifications_overview' | 'edge_api_editorial_notification_retry' | 'edge_api_editorial_owner_operations' | 'edge_api_editorial_owner_overview' | 'edge_api_editorial_owner_reviewers' | 'edge_api_editorial_owner_events' | 'edge_api_editorial_reviewer_access' | 'edge_api_editorial_reviewer_remove' | 'edge_api_editorial_invite_prepare' | 'edge_api_editorial_invite_finish' | 'edge_api_editorial_request_profile' | 'edge_api_editorial_notification_timezone' | 'edge_api_editorial_authenticator' | 'edge_api_editorial_approve_profile', args: Record<string, unknown>, config: ApiConfig, fetcher: Fetcher): Promise<unknown> {
+async function rpc(name: 'edge_api_request_retry_after' | 'edge_api_health' | 'edge_api_topics' | 'edge_api_concept' | 'edge_api_set_interaction' | 'edge_api_notifications' | 'edge_api_set_notifications' | 'edge_api_push_token' | 'edge_api_stats' | 'edge_api_history' | 'edge_api_saved' | 'edge_api_subtopic_progress' | 'edge_api_analytics' | 'edge_api_mark_subtopics_seen' | 'edge_api_daily' | 'edge_api_complete_daily' | 'edge_api_achievements' | 'edge_api_achievements_seen' | 'edge_api_complete_review' | 'edge_api_state' | 'edge_api_set_topics' | 'edge_api_patch_profile' | 'edge_api_set_avatar' | 'edge_api_avatar_upload_begin' | 'edge_api_avatar_op_end' | 'edge_api_account_deletion_begin' | 'edge_api_account_deletion_confirm' | 'edge_api_sharing_get' | 'edge_api_sharing_put' | 'edge_api_public_profile' | 'edge_api_connection_settings_get' | 'edge_api_connection_settings_put' | 'edge_api_connections' | 'edge_api_connection_status' | 'edge_api_connection_request' | 'edge_api_connection_block_token' | 'edge_api_connection_action' | 'edge_api_connection_unblock' | 'edge_api_relationship_status' | 'edge_api_relationship_connect' | 'edge_api_relationship_remove' | 'edge_api_relationship_block' | 'edge_api_relationships' | 'edge_api_weekly_quiz' | 'edge_api_submit_weekly_quiz' | 'edge_api_subtopic_quiz' | 'edge_api_submit_subtopic_quiz' | 'edge_api_subtopic_quiz_attempts' | 'edge_api_editorial_me' | 'edge_api_editorial_reviewers' | 'edge_api_editorial_taxonomy' | 'edge_api_editorial_activity' | 'edge_api_editorial_legacy_entries' | 'edge_api_editorial_queue' | 'edge_api_editorial_revision_history' | 'edge_api_editorial_generation_jobs' | 'edge_api_editorial_generation_job' | 'edge_api_editorial_cancel_generation_job' | 'edge_api_editorial_generation_supply' | 'edge_api_editorial_legacy_eligibility' | 'edge_api_editorial_concept_timeline' | 'edge_api_editorial_legacy_batches' | 'edge_api_editorial_legacy_batch_action' | 'edge_api_editorial_create_legacy_batch' | 'edge_api_editorial_request_generation' | 'edge_api_editorial_concept_detail_source' | 'edge_api_editorial_revision_detail_source' | 'edge_api_editorial_stage_revision' | 'edge_api_editorial_revision_generation' | 'edge_api_editorial_concept_action' | 'edge_api_editorial_revision_action' | 'edge_api_editorial_notification_policy' | 'edge_api_editorial_notifications_overview' | 'edge_api_editorial_notification_retry' | 'edge_api_editorial_owner_operations' | 'edge_api_editorial_owner_overview' | 'edge_api_editorial_owner_reviewers' | 'edge_api_editorial_owner_events' | 'edge_api_editorial_reviewer_access' | 'edge_api_editorial_reviewer_remove' | 'edge_api_editorial_invite_prepare' | 'edge_api_editorial_invite_finish' | 'edge_api_editorial_request_profile' | 'edge_api_editorial_notification_timezone' | 'edge_api_editorial_authenticator' | 'edge_api_editorial_approve_profile', args: Record<string, unknown>, config: ApiConfig, fetcher: Fetcher): Promise<unknown> {
   let result: Response;
   try {
     result = await fetcher(`${config.supabaseUrl}/rest/v1/rpc/${name}`, {
@@ -199,7 +199,8 @@ async function rpc(name: 'edge_api_request_retry_after' | 'edge_api_health' | 'e
   return result.json();
 }
 
-async function deleteAuthUser(userId: string, config: ApiConfig, fetcher: Fetcher): Promise<void> {
+async function deleteAuthUser(userId: string, config: ApiConfig, fetcher: Fetcher,
+  timeoutMs = 10000): Promise<void> {
   let result: Response;
   try {
     result = await fetcher(`${config.supabaseUrl}/auth/v1/admin/users/${userId}`, {
@@ -210,16 +211,23 @@ async function deleteAuthUser(userId: string, config: ApiConfig, fetcher: Fetche
         'content-type': 'application/json',
       },
       body: JSON.stringify({ should_soft_delete: false }),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
       redirect: 'error',
     });
   } catch (failure) {
-    const reason = failure instanceof Error &&
+    const reason = (failure instanceof Error || failure instanceof DOMException) &&
       (failure.name === 'TimeoutError' || failure.name === 'AbortError')
       ? 'timeout' : 'network';
     throw new UpstreamError('auth', 0, 'delete-user', reason);
   }
   if (!result.ok) throw new UpstreamError('auth', result.status, 'delete-user');
+}
+
+async function releaseAvatarOp(userId: string, opId: string,
+  config: ApiConfig, fetcher: Fetcher): Promise<void> {
+  try {
+    await rpc('edge_api_avatar_op_end', { p_user_id: userId, p_op_id: opId }, config, fetcher);
+  } catch { /* Lease TTL bounds expiry if cleanup RPC fails transiently. */ }
 }
 
 function invitationRedirect(config: ApiConfig): string | null {
@@ -1153,8 +1161,13 @@ async function readAvatar(request: Request): Promise<Uint8Array> {
   return bytes;
 }
 
+const AVATAR_UPLOAD_LEASE_BUDGET_MS = 30000;
+const AVATAR_UPLOAD_TIMEOUT_MS = 15000;
+const ACCOUNT_DELETE_CONFIRM_BUDGET_MS = 30000;
+const ACCOUNT_DELETE_AUTH_TIMEOUT_MS = 10000;
+
 async function uploadAvatar(key: string, bytes: Uint8Array,
-  config: ApiConfig, fetcher: Fetcher): Promise<void> {
+  config: ApiConfig, fetcher: Fetcher, timeoutMs = AVATAR_UPLOAD_TIMEOUT_MS): Promise<void> {
   let result: Response;
   try {
     result = await fetcher(config.supabaseUrl + '/storage/v1/object/profile-avatars/' + key, {
@@ -1166,12 +1179,14 @@ async function uploadAvatar(key: string, bytes: Uint8Array,
         'x-upsert': 'false',
       },
       body: new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
       redirect: 'error',
     });
   } catch (error) {
-    throw new UpstreamError('storage', 0, 'avatar-upload',
-      error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'network');
+    const reason = (error instanceof Error || error instanceof DOMException) &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError')
+      ? 'timeout' : 'network';
+    throw new UpstreamError('storage', 0, 'avatar-upload', reason);
   }
   if (!result.ok) throw new UpstreamError('storage', result.status, 'avatar-upload');
 }
@@ -2550,23 +2565,83 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
       if (profile) {
         if (request.method === 'DELETE') {
           accountDeleteInput((await readJson(request))!);
-          const check = await rpc('edge_api_account_deletion_check', {
+          const opId = crypto.randomUUID();
+          const begin = await rpc('edge_api_account_deletion_begin', {
             p_user_id: userId,
+            p_op_id: opId,
           }, config, fetcher) as JsonObject | null;
-          if (check === null || typeof check.allowed !== 'boolean') return unavailable(cors);
-          if (!check.allowed) {
-            if (check.reason === 'editorial_account') {
+          if (begin === null) return unavailable(cors);
+          if (begin.error === 'not_found') {
+            return httpError(401, 'Invalid or expired token', cors, true);
+          }
+          if (typeof begin.allowed !== 'boolean') return unavailable(cors);
+          if (!begin.allowed) {
+            if (begin.reason === 'editorial_account') {
               return httpError(
                 409,
                 'Editorial accounts cannot be self-deleted in the app. Contact contact@codingmoves.com to remove editorial access first.',
                 cors,
               );
             }
+            if (begin.reason === 'avatar_write_in_progress') {
+              return httpError(
+                409,
+                'A profile photo update is still finishing. Wait a moment and try again.',
+                cors,
+              );
+            }
+            if (begin.reason === 'deletion_in_progress') {
+              return httpError(
+                409,
+                'Account deletion is already in progress. Wait a moment and try again.',
+                cors,
+              );
+            }
             return unavailable(cors);
           }
-          await deleteUserAvatarsStrict(userId, check.avatar_ref, config, fetcher);
-          await deleteAuthUser(userId, config, fetcher);
-          return privateNoContent(cors);
+          let releaseOnFailure = true;
+          try {
+            await deleteUserAvatarsStrict(userId, begin.avatar_ref, config, fetcher);
+            const confirmStartedAt = Date.now();
+            const confirmed = await rpc('edge_api_account_deletion_confirm', {
+              p_user_id: userId,
+              p_op_id: opId,
+            }, config, fetcher) as JsonObject | null;
+            if (confirmed === null || confirmed.ok !== true) {
+              if (confirmed?.reason === 'editorial_account') {
+                releaseOnFailure = false;
+                return httpError(
+                  409,
+                  'Editorial accounts cannot be self-deleted in the app. Contact contact@codingmoves.com to remove editorial access first.',
+                  cors,
+                );
+              }
+              await releaseAvatarOp(userId, opId, config, fetcher);
+              releaseOnFailure = false;
+              return unavailable(cors);
+            }
+            const remainingBudgetMs = ACCOUNT_DELETE_CONFIRM_BUDGET_MS - (Date.now() - confirmStartedAt);
+            if (remainingBudgetMs < 1000) {
+              throw new UpstreamError('auth', 0, 'delete-user', 'timeout');
+            }
+            try {
+              await deleteAuthUser(
+                userId, config, fetcher, Math.min(ACCOUNT_DELETE_AUTH_TIMEOUT_MS, remainingBudgetMs),
+              );
+            } catch (error) {
+              if (error instanceof UpstreamError && error.status === 0) {
+                releaseOnFailure = false;
+              }
+              throw error;
+            }
+            releaseOnFailure = false;
+            return privateNoContent(cors);
+          } catch (error) {
+            if (releaseOnFailure) {
+              await releaseAvatarOp(userId, opId, config, fetcher);
+            }
+            throw error;
+          }
         }
         const body = await readJson(request);
         const input = profileInput(body!);
@@ -2588,7 +2663,6 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
       }
       if (avatar) {
         const compact = queryBoolean(requestUrl.searchParams, 'compact');
-        let key: string | null = null;
         if (request.method === 'PUT') {
           const contentType = request.headers.get('content-type') ?? '';
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType.split(';', 1)[0].toLowerCase())) {
@@ -2602,15 +2676,73 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
             if (error instanceof AvatarInputError) throw error;
             throw new UpstreamError('image', 0, 'avatar-normalize');
           }
-          key = 'avatars/' + userId + '/' + crypto.randomUUID().replaceAll('-', '') + '.jpg';
-          await uploadAvatar(key, normalized, config, fetcher);
+          const opId = crypto.randomUUID();
+          const leaseStartedAt = Date.now();
+          const begin = await rpc('edge_api_avatar_upload_begin', {
+            p_user_id: userId,
+            p_op_id: opId,
+          }, config, fetcher) as JsonObject | null;
+          if (begin === null || typeof begin.allowed !== 'boolean') return unavailable(cors);
+          if (!begin.allowed) {
+            if (begin.reason === 'account_deleting') {
+              return httpError(409, 'Account deletion is in progress.', cors);
+            }
+            return unavailable(cors);
+          }
+          const key = 'avatars/' + userId + '/' + crypto.randomUUID().replaceAll('-', '') + '.jpg';
+          let keepLeaseUntilExpiry = false;
+          try {
+            const remainingBudgetMs = AVATAR_UPLOAD_LEASE_BUDGET_MS - (Date.now() - leaseStartedAt);
+            if (remainingBudgetMs < 1000) {
+              throw new UpstreamError('storage', 0, 'avatar-upload', 'timeout');
+            }
+            try {
+              await uploadAvatar(
+                key, normalized, config, fetcher, Math.min(AVATAR_UPLOAD_TIMEOUT_MS, remainingBudgetMs),
+              );
+            } catch (error) {
+              if (error instanceof UpstreamError && error.status === 0) {
+                keepLeaseUntilExpiry = true;
+                await deleteOldAvatar(key, userId, config, fetcher);
+              }
+              throw error;
+            }
+            let data: JsonObject | null;
+            try {
+              data = await rpc('edge_api_set_avatar', {
+                p_user_id: userId, p_avatar_key: key, p_compact: compact, p_today: null,
+              }, config, fetcher) as JsonObject | null;
+            } catch (error) {
+              await deleteOldAvatar(key, userId, config, fetcher);
+              throw error;
+            }
+            if (data?.error === 'account_deleting') {
+              await deleteOldAvatar(key, userId, config, fetcher);
+              return httpError(409, 'Account deletion is in progress.', cors);
+            }
+            if (data === null || data.error === 'invalid'
+              || typeof data.state !== 'object' || data.state === null || Array.isArray(data.state)) {
+              await deleteOldAvatar(key, userId, config, fetcher);
+              return unavailable(cors);
+            }
+            await deleteOldAvatar(data.old_avatar_ref, userId, config, fetcher);
+            const updated = data.state as JsonObject;
+            updated.avatar_url = await signedAvatarUrl(updated.avatar_ref, userId, config, fetcher);
+            return response(updated, 200, cors);
+          } finally {
+            if (!keepLeaseUntilExpiry) {
+              await releaseAvatarOp(userId, opId, config, fetcher);
+            }
+          }
         }
         const data = await rpc('edge_api_set_avatar', {
-          p_user_id: userId, p_avatar_key: key, p_compact: compact, p_today: null,
+          p_user_id: userId, p_avatar_key: null, p_compact: compact, p_today: null,
         }, config, fetcher) as JsonObject | null;
+        if (data?.error === 'account_deleting') {
+          return httpError(409, 'Account deletion is in progress.', cors);
+        }
         if (data === null || data.error === 'invalid'
           || typeof data.state !== 'object' || data.state === null || Array.isArray(data.state)) {
-          if (key) await deleteOldAvatar(key, userId, config, fetcher);
           return unavailable(cors);
         }
         await deleteOldAvatar(data.old_avatar_ref, userId, config, fetcher);

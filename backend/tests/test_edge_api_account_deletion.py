@@ -1,4 +1,4 @@
-"""Account deletion check and cascade delete semantics against PostgreSQL 16."""
+"""Account deletion serialization, eligibility checks, and cascade delete semantics against PostgreSQL 16."""
 
 import json
 import uuid
@@ -9,7 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 
-CHECK = text("select public.edge_api_account_deletion_check(:uid)")
+DELETE_BEGIN = text("select public.edge_api_account_deletion_begin(:uid, :op_id)")
+DELETE_CONFIRM = text("select public.edge_api_account_deletion_confirm(:uid, :op_id)")
+UPLOAD_BEGIN = text("select public.edge_api_avatar_upload_begin(:uid, :op_id)")
+OP_END = text("select public.edge_api_avatar_op_end(:uid, :op_id)")
+SET_AVATAR = text("select public.edge_api_set_avatar(:uid, :key, :compact, :day)")
 
 
 def decoded(value):
@@ -17,21 +21,152 @@ def decoded(value):
 
 
 @pytest.mark.asyncio
-async def test_account_deletion_check_requires_service_role_and_handles_invalid_input(session):
-    assert decoded(await session.scalar(CHECK, {"uid": None})) == {"error": "invalid"}
-    assert decoded(await session.scalar(CHECK, {"uid": uuid.uuid4()})) == {
-        "allowed": True,
-        "avatar_ref": None,
+async def test_account_deletion_rpcs_and_ops_table_require_service_role_and_validate_inputs(session):
+    op_id = uuid.uuid4()
+    assert decoded(await session.scalar(DELETE_BEGIN, {"uid": None, "op_id": op_id})) == {"error": "invalid"}
+    assert decoded(await session.scalar(DELETE_BEGIN, {"uid": uuid.uuid4(), "op_id": None})) == {"error": "invalid"}
+    assert decoded(await session.scalar(DELETE_BEGIN, {"uid": uuid.uuid4(), "op_id": op_id})) == {
+        "error": "not_found",
     }
-    permissions = (await session.execute(text("""
-        select has_function_privilege('anon',
-                 'public.edge_api_account_deletion_check(uuid)', 'EXECUTE'),
-               has_function_privilege('authenticated',
-                 'public.edge_api_account_deletion_check(uuid)', 'EXECUTE'),
-               has_function_privilege('service_role',
-                 'public.edge_api_account_deletion_check(uuid)', 'EXECUTE')
+    assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": None, "op_id": op_id})) == {
+        "ok": False,
+        "reason": "invalid",
+    }
+    assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": None, "op_id": op_id})) == {"error": "invalid"}
+    assert await session.scalar(UPLOAD_BEGIN, {"uid": uuid.uuid4(), "op_id": op_id}) is None
+    assert await session.scalar(OP_END, {"uid": None, "op_id": op_id}) is False
+
+    for signature in (
+        "public.edge_api_avatar_upload_begin(uuid,uuid)",
+        "public.edge_api_avatar_op_end(uuid,uuid)",
+        "public.edge_api_account_deletion_begin(uuid,uuid)",
+        "public.edge_api_account_deletion_confirm(uuid,uuid)",
+    ):
+        permissions = (await session.execute(text("""
+            select has_function_privilege('anon', :sig, 'EXECUTE'),
+                   has_function_privilege('authenticated', :sig, 'EXECUTE'),
+                   has_function_privilege('service_role', :sig, 'EXECUTE'),
+                   (select prosecdef and proconfig @> array['search_path=""']::text[]
+                      from pg_proc where oid = to_regprocedure(:sig))
+        """), {"sig": signature})).one()
+        assert permissions == (False, False, True, True), signature
+
+    table_perms = (await session.execute(text("""
+        select c.relrowsecurity,
+               has_table_privilege('anon', 'public.profile_avatar_ops', 'SELECT'),
+               has_table_privilege('authenticated', 'public.profile_avatar_ops', 'SELECT'),
+               has_table_privilege('service_role', 'public.profile_avatar_ops', 'SELECT,INSERT,UPDATE,DELETE')
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relname = 'profile_avatar_ops'
     """))).one()
-    assert permissions == (False, False, True)
+    assert table_perms == (True, False, False, True)
+
+
+@pytest.mark.asyncio
+async def test_avatar_upload_and_account_deletion_leases_serialize_mutually(
+    sessionmaker_for_test, user
+):
+    upload_op_1 = uuid.uuid4()
+    upload_op_2 = uuid.uuid4()
+    delete_op_1 = uuid.uuid4()
+    delete_op_2 = uuid.uuid4()
+    avatar_key = f"avatars/{user}/{'b' * 32}.jpg"
+
+    async with sessionmaker_for_test() as session:
+        # Two concurrent avatar uploads are permitted; duplicate op_id is rejected.
+        assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": user, "op_id": upload_op_1})) == {
+            "allowed": True,
+        }
+        assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": user, "op_id": upload_op_1})) == {
+            "error": "invalid",
+        }
+        assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": user, "op_id": upload_op_2})) == {
+            "allowed": True,
+        }
+
+        # While any upload lease is active, account deletion is blocked.
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op_1})) == {
+            "allowed": False,
+            "reason": "avatar_write_in_progress",
+        }
+
+        # Ending only the first upload keeps deletion blocked while the second is active.
+        assert await session.scalar(OP_END, {"uid": user, "op_id": upload_op_1}) is True
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op_1})) == {
+            "allowed": False,
+            "reason": "avatar_write_in_progress",
+        }
+
+        # Ending the second upload unblocks deletion.
+        assert await session.scalar(OP_END, {"uid": user, "op_id": upload_op_2}) is True
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op_1})) == {
+            "allowed": True,
+            "avatar_ref": None,
+        }
+
+        # While deletion is active, uploads, set_avatar, and concurrent deletions are blocked.
+        assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": user, "op_id": uuid.uuid4()})) == {
+            "allowed": False,
+            "reason": "account_deleting",
+        }
+        assert decoded(await session.scalar(SET_AVATAR, {
+            "uid": user, "key": avatar_key, "compact": True, "day": date(2026, 10, 15),
+        })) == {"error": "account_deleting"}
+        assert decoded(await session.scalar(SET_AVATAR, {
+            "uid": user, "key": None, "compact": True, "day": date(2026, 10, 15),
+        })) == {"error": "account_deleting"}
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op_2})) == {
+            "allowed": False,
+            "reason": "deletion_in_progress",
+        }
+
+        # Confirm succeeds for the owning op_id, extends its TTL, and rejects wrong op_id.
+        assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": user, "op_id": delete_op_2})) == {
+            "ok": False,
+            "reason": "lease_expired",
+        }
+        assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": user, "op_id": delete_op_1})) == {
+            "ok": True,
+        }
+
+        # If the lease expires before confirm, confirm fails closed and upload is unblocked.
+        await session.execute(
+            text("update public.profile_avatar_ops set expires_at = clock_timestamp() - interval '1 second' where id = :op_id"),
+            {"op_id": delete_op_1},
+        )
+        assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": user, "op_id": delete_op_1})) == {
+            "ok": False,
+            "reason": "lease_expired",
+        }
+        upload_op_3 = uuid.uuid4()
+        assert decoded(await session.scalar(UPLOAD_BEGIN, {"uid": user, "op_id": upload_op_3})) == {
+            "allowed": True,
+        }
+        assert await session.scalar(OP_END, {"uid": user, "op_id": upload_op_3}) is True
+
+        # If editorial access is granted between begin and confirm, confirm blocks and clears the lease.
+        delete_op_3 = uuid.uuid4()
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op_3})) == {
+            "allowed": True,
+            "avatar_ref": None,
+        }
+        await session.execute(
+            text("""
+                insert into public.editorial_memberships (user_id, invited_email, status)
+                values (:uid, :email, 'active')
+            """),
+            {"uid": user, "email": f"{user}@example.invalid"},
+        )
+        assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": user, "op_id": delete_op_3})) == {
+            "ok": False,
+            "reason": "editorial_account",
+        }
+        assert await session.scalar(
+            text("select count(*) from public.profile_avatar_ops where user_id = :uid"),
+            {"uid": user},
+        ) == 0
+        await session.rollback()
 
 
 @pytest.mark.asyncio
@@ -199,11 +334,16 @@ async def test_learner_with_quiz_attempts_avatar_and_connections_deletes_cleanly
         )
         await session.commit()
 
-        # Check returns allowed + avatar key.
-        assert decoded(await session.scalar(CHECK, {"uid": user})) == {
+        # Begin acquires a delete lease and returns allowed + avatar key; confirm validates it.
+        delete_op = uuid.uuid4()
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": delete_op})) == {
             "allowed": True,
             "avatar_ref": avatar_key,
         }
+        assert decoded(await session.scalar(DELETE_CONFIRM, {"uid": user, "op_id": delete_op})) == {
+            "ok": True,
+        }
+        await session.commit()
 
         # Active-account quiz attempts stay strictly immutable for both UPDATE and DELETE.
         for stmt in (
@@ -230,6 +370,7 @@ async def test_learner_with_quiz_attempts_avatar_and_connections_deletes_cleanly
             ("public.device_tokens", "user_id"),
             ("public.notification_preferences", "user_id"),
             ("public.edge_api_request_buckets", "user_id"),
+            ("public.profile_avatar_ops", "user_id"),
             ("public.user_concept_completions", "user_id"),
             ("public.user_subtopic_completions", "user_id"),
             ("public.subtopic_quizzes", "user_id"),
@@ -279,7 +420,7 @@ async def test_editorial_members_and_legacy_batch_requesters_are_blocked_from_se
         )
         await session.commit()
 
-        assert decoded(await session.scalar(CHECK, {"uid": user})) == {
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": uuid.uuid4()})) == {
             "allowed": False,
             "reason": "editorial_account",
         }
@@ -289,7 +430,7 @@ async def test_editorial_members_and_legacy_batch_requesters_are_blocked_from_se
             {"uid": user},
         )
         await session.commit()
-        assert decoded(await session.scalar(CHECK, {"uid": user})) == {
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": uuid.uuid4()})) == {
             "allowed": False,
             "reason": "editorial_account",
         }
@@ -311,7 +452,7 @@ async def test_editorial_members_and_legacy_batch_requesters_are_blocked_from_se
         )
         await session.commit()
 
-        assert decoded(await session.scalar(CHECK, {"uid": user})) == {
+        assert decoded(await session.scalar(DELETE_BEGIN, {"uid": user, "op_id": uuid.uuid4()})) == {
             "allowed": False,
             "reason": "editorial_account",
         }

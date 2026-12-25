@@ -2796,12 +2796,13 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   }
   assert.equal(invalidCalls.length, 4);
 
-  // Editorial accounts receive 409 without touching Auth Admin or Storage.
+  // Editorial accounts, active avatar uploads, concurrent deletions, and deleted users
+  // are rejected before touching Auth Admin or Storage.
   const editorialCalls = [];
   const editorialHandler = createHandler(config, async (url) => {
     editorialCalls.push(url);
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
       return Response.json({ allowed: false, reason: 'editorial_account' });
     }
     throw new Error(`Unexpected upstream call: ${url}`);
@@ -2813,9 +2814,33 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   assert.match((await blocked.json()).detail, /contact@codingmoves\.com/);
   assert.equal(editorialCalls.length, 2);
 
-  // Learner account lists and removes ALL objects under avatars/<userId> (including older orphaned uploads)
-  // and verifies Storage is empty before hard-deleting via Auth Admin.
+  for (const [beginPayload, expectedStatus, expectedPattern] of [
+    [{ allowed: false, reason: 'avatar_write_in_progress' }, 409, /profile photo update/i],
+    [{ allowed: false, reason: 'deletion_in_progress' }, 409, /already in progress/i],
+    [{ error: 'not_found' }, 401, /Invalid or expired token/],
+  ]) {
+    const precheckCalls = [];
+    const precheckHandler = createHandler(config, async (url) => {
+      precheckCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
+        return Response.json(beginPayload);
+      }
+      throw new Error(`Must not proceed after begin rejection: ${url}`);
+    });
+    const res = await precheckHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(res.status, expectedStatus);
+    assert.match((await res.json()).detail, expectedPattern);
+    assert.equal(precheckCalls.length, 2);
+  }
+
+  // Learner account acquires a delete lease, lists and removes ALL objects under avatars/<userId>,
+  // verifies Storage is empty, confirms the delete lease is still intact, and only then
+  // hard-deletes via Auth Admin.
   const calls = [];
+  let deleteOpId = null;
   let remaining = [
     { name: olderFile, id: '11111111-1111-4111-8111-111111111111' },
     { name: avatarFile, id: '22222222-2222-4222-8222-222222222222' },
@@ -2823,7 +2848,11 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   const okHandler = createHandler(config, async (url, init) => {
     calls.push({ url, method: init?.method, body: init?.body, headers: init?.headers });
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
+      const body = JSON.parse(String(init?.body));
+      deleteOpId = body.p_op_id;
+      assert.equal(body.p_user_id, userId);
+      assert.match(deleteOpId, /^[0-9a-f-]{36}$/i);
       return Response.json({ allowed: true, avatar_ref: avatarKey });
     }
     if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -2846,6 +2875,10 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       remaining = [];
       return Response.json([]);
     }
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+      assert.deepEqual(JSON.parse(String(init?.body)), { p_user_id: userId, p_op_id: deleteOpId });
+      return Response.json({ ok: true });
+    }
     if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
       assert.equal(init?.method, 'DELETE');
       assert.deepEqual(JSON.parse(String(init?.body)), { should_soft_delete: false });
@@ -2861,13 +2894,43 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   assert.equal(deleted.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
   assert.deepEqual(calls.map(c => c.url), [
     `${config.supabaseUrl}/auth/v1/user`,
-    `${config.supabaseUrl}/rest/v1/rpc/edge_api_account_deletion_check`,
+    `${config.supabaseUrl}/rest/v1/rpc/edge_api_account_deletion_begin`,
     `${config.supabaseUrl}/storage/v1/bucket/profile-avatars`,
     `${config.supabaseUrl}/storage/v1/object/list/profile-avatars`,
     `${config.supabaseUrl}/storage/v1/object/profile-avatars`,
     `${config.supabaseUrl}/storage/v1/object/list/profile-avatars`,
+    `${config.supabaseUrl}/rest/v1/rpc/edge_api_account_deletion_confirm`,
     `${config.supabaseUrl}/auth/v1/admin/users/${userId}`,
   ]);
+
+  // If the delete lease expired or editorial access was granted before confirm, abort before Auth Admin.
+  for (const [confirmPayload, expectedStatus, expectOpEnd] of [
+    [{ ok: false, reason: 'lease_expired' }, 503, true],
+    [{ ok: false, reason: 'editorial_account' }, 409, false],
+  ]) {
+    const confirmCalls = [];
+    const confirmRejectHandler = createHandler(config, async (url) => {
+      confirmCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
+        return Response.json({ allowed: true, avatar_ref: null });
+      }
+      if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
+        return Response.json({ id: 'profile-avatars', versioning_status: 'DISABLED' });
+      }
+      if (url.endsWith('/storage/v1/object/list/profile-avatars')) return Response.json([]);
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+        return Response.json(confirmPayload);
+      }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
+      throw new Error(`Must not call Auth Admin after confirm rejection: ${url}`);
+    });
+    const res = await confirmRejectHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(res.status, expectedStatus);
+    assert.equal(confirmCalls.some(u => u.endsWith('edge_api_avatar_op_end')), expectOpEnd);
+  }
 
   // When Object Versioning is ENABLED or SUSPENDED, list includes noncurrentVersions and
   // deleteMarkers and purges every version and delete marker by exact { path, versionId }.
@@ -2880,7 +2943,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     let seenDeletePrefixes = null;
     const versionedHandler = createHandler(config, async (url, init) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -2901,6 +2964,9 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
         seenDeletePrefixes = JSON.parse(String(init?.body)).prefixes;
         versionedRows = [];
         return Response.json([]);
+      }
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+        return Response.json({ ok: true });
       }
       if (url.endsWith(`/auth/v1/admin/users/${userId}`)) return Response.json({});
       throw new Error(`Unexpected upstream call: ${url}`);
@@ -2929,7 +2995,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     let deletedPrefixes = null;
     const retryHandler = createHandler(config, async (url, init) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarRef });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -2942,6 +3008,9 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
         deletedPrefixes = JSON.parse(String(init?.body)).prefixes;
         listed = [];
         return new Response(null, { status: 404 });
+      }
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+        return Response.json({ ok: true });
       }
       if (url.endsWith(`/auth/v1/admin/users/${userId}`)) return Response.json({});
       throw new Error(`Unexpected upstream call: ${url}`);
@@ -2969,7 +3038,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   let paginatedCleared = false;
   const paginatedHandler = createHandler(config, async (url, init) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
       return Response.json({ allowed: true, avatar_ref: null });
     }
     if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -2988,6 +3057,9 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (deleteBatches.length === 2) paginatedCleared = true;
       return Response.json([]);
     }
+    if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+      return Response.json({ ok: true });
+    }
     if (url.endsWith(`/auth/v1/admin/users/${userId}`)) return Response.json({});
     throw new Error(`Unexpected upstream call: ${url}`);
   });
@@ -3003,19 +3075,22 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   ]);
 
   // Storage bucket/list/delete failures, missing version IDs, or objects persisting after DELETE
-  // surface 503 and preserve the Auth account for retry.
+  // release the delete lease, surface 503, and preserve the Auth account for retry.
   const logs = [];
   const originalError = console.error;
   console.error = line => logs.push(line);
   try {
+    const bucketFailCalls = [];
     const bucketFailHandler = createHandler(config, async (url) => {
+      bucketFailCalls.push(url);
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: null });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
         return new Response('sensitive-bucket-error', { status: 500 });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Must not proceed after bucket check failure: ${url}`);
     });
     const bucketFailed = await bucketFailHandler(request('/v1/me', {
@@ -3023,16 +3098,18 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     }));
     assert.equal(bucketFailed.status, 503);
     assert.equal((await bucketFailed.text()).includes('sensitive-bucket-error'), false);
+    assert.ok(bucketFailCalls.at(-1)?.endsWith('edge_api_avatar_op_end'));
     assert.match(logs[0], /storage:500:avatar-bucket:status/);
 
     const unknownVersioningHandler = createHandler(config, async (url) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: null });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
         return Response.json({ id: 'profile-avatars', versioning_status: 'UNKNOWN_MODE' });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Must not proceed on unknown versioning status: ${url}`);
     });
     assert.equal((await unknownVersioningHandler(request('/v1/me', {
@@ -3042,7 +3119,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
 
     const missingVersionHandler = createHandler(config, async (url) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3051,6 +3128,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/list/profile-avatars')) {
         return Response.json([{ name: avatarFile, id: '22222222-2222-4222-8222-222222222222' }]);
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Must not delete without versionId on versioned bucket: ${url}`);
     });
     assert.equal((await missingVersionHandler(request('/v1/me', {
@@ -3060,7 +3138,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
 
     const stuckDeleteHandler = createHandler(config, async (url) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3072,6 +3150,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/profile-avatars')) {
         return Response.json([]);
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Auth Admin must not be called if objects remain in Storage: ${url}`);
     });
     assert.equal((await stuckDeleteHandler(request('/v1/me', {
@@ -3083,7 +3162,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     const listFailHandler = createHandler(config, async (url) => {
       listFailCalls.push(url);
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: null });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3092,6 +3171,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/list/profile-avatars')) {
         return new Response('sensitive-list-error', { status: 500 });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Auth Admin must not be called on Storage list failure: ${url}`);
     });
     const listFailed = await listFailHandler(request('/v1/me', {
@@ -3100,12 +3180,13 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     assert.equal(listFailed.status, 503);
     const listBody = await listFailed.text();
     assert.equal(listBody.includes('sensitive-list-error'), false);
-    assert.equal(listFailCalls.length, 4);
+    assert.equal(listFailCalls.length, 5);
+    assert.ok(listFailCalls.at(-1)?.endsWith('edge_api_avatar_op_end'));
     assert.match(logs[4], /storage:500:avatar-list:status/);
 
     const listBadJsonHandler = createHandler(config, async (url) => {
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: null });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3114,6 +3195,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/list/profile-avatars')) {
         return Response.json({ unexpected: true });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Auth Admin must not be called on malformed Storage list: ${url}`);
     });
     assert.equal((await listBadJsonHandler(request('/v1/me', {
@@ -3125,7 +3207,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     const storageFailHandler = createHandler(config, async (url) => {
       storageFailCalls.push(url);
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3137,6 +3219,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/profile-avatars')) {
         return new Response('sensitive-storage-error', { status: 500 });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Auth Admin must not be called on Storage failure: ${url}`);
     });
     const storageFailed = await storageFailHandler(request('/v1/me', {
@@ -3146,14 +3229,15 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     const storageBody = await storageFailed.text();
     assert.equal(storageBody.includes('sensitive-storage-error'), false);
     assert.equal(storageBody.includes(config.serviceRoleKey), false);
-    assert.equal(storageFailCalls.length, 5);
+    assert.equal(storageFailCalls.length, 6);
+    assert.ok(storageFailCalls.at(-1)?.endsWith('edge_api_avatar_op_end'));
     assert.match(logs[6], /storage:500:avatar-delete:status/);
 
     const timeoutCalls = [];
     const storageTimeoutHandler = createHandler(config, async (url) => {
       timeoutCalls.push(url);
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3165,22 +3249,24 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/storage/v1/object/profile-avatars')) {
         throw Object.assign(new Error('storage-timeout'), { name: 'TimeoutError' });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Auth Admin must not be called on Storage timeout: ${url}`);
     });
     const timedOut = await storageTimeoutHandler(request('/v1/me', {
       method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
     }));
     assert.equal(timedOut.status, 503);
-    assert.equal(timeoutCalls.length, 5);
+    assert.equal(timeoutCalls.length, 6);
+    assert.ok(timeoutCalls.at(-1)?.endsWith('edge_api_avatar_op_end'));
     assert.match(logs[7], /storage:0:avatar-delete:timeout/);
 
-    // Auth Admin failure after Storage cleanup returns 503 with no leaked details.
+    // Definite Auth Admin HTTP 500 releases the delete lease and returns 503 with no leaked details.
     const failedCalls = [];
     let authFailListed = [{ name: avatarFile, id: '22222222-2222-4222-8222-222222222222' }];
     const failHandler = createHandler(config, async (url) => {
       failedCalls.push(url);
       if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
-      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
       if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
@@ -3193,9 +3279,13 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
         authFailListed = [];
         return Response.json([]);
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+        return Response.json({ ok: true });
+      }
       if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
         return new Response('sensitive-auth-error', { status: 500 });
       }
+      if (url.endsWith('/rest/v1/rpc/edge_api_avatar_op_end')) return Response.json(true);
       throw new Error(`Unexpected upstream call: ${url}`);
     });
     const failed = await failHandler(request('/v1/me', {
@@ -3205,8 +3295,36 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     const bodyText = await failed.text();
     assert.equal(bodyText.includes('sensitive-auth-error'), false);
     assert.equal(bodyText.includes(config.serviceRoleKey), false);
-    assert.equal(failedCalls.length, 7);
+    assert.equal(failedCalls.length, 9);
+    assert.ok(failedCalls.at(-1)?.endsWith('edge_api_avatar_op_end'));
     assert.match(logs[8], /auth:500:delete-user:status/);
+
+    // Ambiguous Auth Admin timeout keeps the 60s delete lease active so no upload can race it.
+    const authTimeoutCalls = [];
+    const authTimeoutHandler = createHandler(config, async (url) => {
+      authTimeoutCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_begin')) {
+        return Response.json({ allowed: true, avatar_ref: null });
+      }
+      if (url.endsWith('/storage/v1/bucket/profile-avatars')) {
+        return Response.json({ id: 'profile-avatars', versioning_status: 'DISABLED' });
+      }
+      if (url.endsWith('/storage/v1/object/list/profile-avatars')) return Response.json([]);
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_confirm')) {
+        return Response.json({ ok: true });
+      }
+      if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
+        throw Object.assign(new Error('auth-timeout'), { name: 'TimeoutError' });
+      }
+      throw new Error(`Must not release delete lease early on Auth timeout: ${url}`);
+    });
+    const authTimedOut = await authTimeoutHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(authTimedOut.status, 503);
+    assert.equal(authTimeoutCalls.some(u => u.endsWith('edge_api_avatar_op_end')), false);
+    assert.match(logs[9], /auth:0:delete-user:timeout/);
   } finally {
     console.error = originalError;
   }

@@ -395,14 +395,18 @@ Photo normalization and Storage upload failures produce distinct, data-free
 incident log categories while the client receives a generic 503.
 Its `public_pages.ts` serves the browser confirmation, recovery, learner
 privacy, and account-deletion (`/delete-account`) redirects at the same API path.
-`DELETE /v1/me` validates `{ confirm: "DELETE" }`, checks
-`edge_api_account_deletion_check` (migration `0138_account_deletion.sql`, which
-cascades learner quiz tables on account deletion while keeping active-account
-quiz attempts immutable and blocking self-deletion of editorial accounts),
+`DELETE /v1/me` validates `{ confirm: "DELETE" }`, acquires a serialized
+account-deletion lease via `edge_api_account_deletion_begin` (migration
+`0138_account_deletion.sql`, which cascades learner quiz tables on account
+deletion while keeping active-account quiz attempts immutable, blocks
+self-deletion of editorial accounts, and serializes `PUT/DELETE /v1/me/avatar`
+against account deletion through `public.profile_avatar_ops` leases),
 checks `profile-avatars` versioning status, lists and strictly deletes all
 objects (including archived versions and delete markers by `versionId` if
-versioning was ever enabled) under `avatars/<user_id>` and verifies the prefix
-is empty before hard-deleting the user via Supabase Auth Admin.
+versioning was ever enabled) under `avatars/<user_id>`, verifies the prefix
+is empty, confirms and extends the delete lease via
+`edge_api_account_deletion_confirm`, and hard-deletes the user via Supabase
+Auth Admin.
 Production clients use the Edge route. The historical parity checklist is in
 [SUPABASE_API_ROUTE_PARITY.md](SUPABASE_API_ROUTE_PARITY.md).
 `backend/tools/apply_staging_migrations.py` applies ordered migrations only to

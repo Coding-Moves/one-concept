@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="One Concept">
+  <style>
+    .l,.r{transform-origin:256px 256px;animation:open 1.1s .3s cubic-bezier(.2,.9,.25,1) both}
+    @keyframes open{0%{transform:scaleX(1)}22%,32%{transform:scaleX(.05)}78%{transform:scaleX(1.04)}100%{transform:scaleX(1)}}
+    @media (prefers-reduced-motion:reduce){.l,.r{animation:none}}
+  </style><rect width="512" height="512" rx="115" fill="#3730A3"/><path class="l" d="M84 116 Q84 100 100 104 L212 134 L152 194 L152 262 L220 214 L220 408 L96 376 Q84 373 84 360 Z" fill="#FFFFFF"/><path class="r" d="M296 134 L412 104 Q428 100 428 116 L428 360 Q428 373 416 376 L296 408 Z" fill="#C7D2FE"/>
+</svg>

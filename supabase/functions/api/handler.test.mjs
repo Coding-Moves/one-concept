@@ -2810,7 +2810,7 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   assert.match((await blocked.json()).detail, /contact@codingmoves\.com/);
   assert.equal(editorialCalls.length, 2);
 
-  // Learner account hard-deletes via Auth Admin, then cleans up avatar in Storage.
+  // Learner account deletes uploaded avatar in Storage before hard-deleting via Auth Admin.
   const calls = [];
   const okHandler = createHandler(config, async (url, init) => {
     calls.push({ url, method: init?.method, body: init?.body, headers: init?.headers });
@@ -2818,15 +2818,15 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
       return Response.json({ allowed: true, avatar_ref: avatarKey });
     }
-    if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
-      assert.equal(init?.method, 'DELETE');
-      assert.deepEqual(JSON.parse(String(init?.body)), { should_soft_delete: false });
-      return Response.json({});
-    }
     if (url.endsWith('/storage/v1/object/profile-avatars')) {
       assert.equal(init?.method, 'DELETE');
       assert.deepEqual(JSON.parse(String(init?.body)), { prefixes: [avatarKey] });
       return Response.json([]);
+    }
+    if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
+      assert.equal(init?.method, 'DELETE');
+      assert.deepEqual(JSON.parse(String(init?.body)), { should_soft_delete: false });
+      return Response.json({});
     }
     throw new Error(`Unexpected upstream call: ${url}`);
   });
@@ -2839,15 +2839,83 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
   assert.deepEqual(calls.map(c => c.url), [
     `${config.supabaseUrl}/auth/v1/user`,
     `${config.supabaseUrl}/rest/v1/rpc/edge_api_account_deletion_check`,
-    `${config.supabaseUrl}/auth/v1/admin/users/${userId}`,
     `${config.supabaseUrl}/storage/v1/object/profile-avatars`,
+    `${config.supabaseUrl}/auth/v1/admin/users/${userId}`,
   ]);
 
-  // Auth Admin failure returns 503 with no leaked details and never deletes Storage avatar.
+  // Preset or absent avatars skip Storage; an already-missing avatar (404) is idempotent.
+  for (const [avatarRef, expectStorage] of [
+    ['preset:aurora', false],
+    [null, false],
+    [avatarKey, true],
+  ]) {
+    const stepCalls = [];
+    const retryHandler = createHandler(config, async (url) => {
+      stepCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+        return Response.json({ allowed: true, avatar_ref: avatarRef });
+      }
+      if (url.endsWith('/storage/v1/object/profile-avatars')) {
+        return new Response(null, { status: 404 });
+      }
+      if (url.endsWith(`/auth/v1/admin/users/${userId}`)) return Response.json({});
+      throw new Error(`Unexpected upstream call: ${url}`);
+    });
+    const res = await retryHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(res.status, 204);
+    assert.equal(stepCalls.some(u => u.endsWith('/storage/v1/object/profile-avatars')), expectStorage);
+  }
+
+  // Storage failure or timeout surfaces 503 and preserves the Auth account for retry.
   const logs = [];
   const originalError = console.error;
   console.error = line => logs.push(line);
   try {
+    const storageFailCalls = [];
+    const storageFailHandler = createHandler(config, async (url) => {
+      storageFailCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+        return Response.json({ allowed: true, avatar_ref: avatarKey });
+      }
+      if (url.endsWith('/storage/v1/object/profile-avatars')) {
+        return new Response('sensitive-storage-error', { status: 500 });
+      }
+      throw new Error(`Auth Admin must not be called on Storage failure: ${url}`);
+    });
+    const storageFailed = await storageFailHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(storageFailed.status, 503);
+    const storageBody = await storageFailed.text();
+    assert.equal(storageBody.includes('sensitive-storage-error'), false);
+    assert.equal(storageBody.includes(config.serviceRoleKey), false);
+    assert.equal(storageFailCalls.length, 3);
+    assert.match(logs[0], /storage:500:avatar-delete:status/);
+
+    const timeoutCalls = [];
+    const storageTimeoutHandler = createHandler(config, async (url) => {
+      timeoutCalls.push(url);
+      if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+      if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
+        return Response.json({ allowed: true, avatar_ref: avatarKey });
+      }
+      if (url.endsWith('/storage/v1/object/profile-avatars')) {
+        throw Object.assign(new Error('storage-timeout'), { name: 'TimeoutError' });
+      }
+      throw new Error(`Auth Admin must not be called on Storage timeout: ${url}`);
+    });
+    const timedOut = await storageTimeoutHandler(request('/v1/me', {
+      method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
+    }));
+    assert.equal(timedOut.status, 503);
+    assert.equal(timeoutCalls.length, 3);
+    assert.match(logs[1], /storage:0:avatar-delete:timeout/);
+
+    // Auth Admin failure after Storage cleanup returns 503 with no leaked details.
     const failedCalls = [];
     const failHandler = createHandler(config, async (url) => {
       failedCalls.push(url);
@@ -2855,10 +2923,13 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
       if (url.endsWith('/rest/v1/rpc/edge_api_account_deletion_check')) {
         return Response.json({ allowed: true, avatar_ref: avatarKey });
       }
+      if (url.endsWith('/storage/v1/object/profile-avatars')) {
+        return Response.json([]);
+      }
       if (url.endsWith(`/auth/v1/admin/users/${userId}`)) {
         return new Response('sensitive-auth-error', { status: 500 });
       }
-      throw new Error(`Storage must not be called on Auth failure: ${url}`);
+      throw new Error(`Unexpected upstream call: ${url}`);
     });
     const failed = await failHandler(request('/v1/me', {
       method: 'DELETE', headers, body: JSON.stringify({ confirm: 'DELETE' }),
@@ -2867,8 +2938,8 @@ test('DELETE /v1/me validates confirmation, blocks editorial accounts, and hard-
     const bodyText = await failed.text();
     assert.equal(bodyText.includes('sensitive-auth-error'), false);
     assert.equal(bodyText.includes(config.serviceRoleKey), false);
-    assert.equal(failedCalls.length, 3);
-    assert.match(logs[0], /auth:500:delete-user:status/);
+    assert.equal(failedCalls.length, 4);
+    assert.match(logs[2], /auth:500:delete-user:status/);
   } finally {
     console.error = originalError;
   }

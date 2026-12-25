@@ -399,8 +399,9 @@ privacy, and account-deletion (`/delete-account`) redirects at the same API path
 `edge_api_account_deletion_check` (migration `0138_account_deletion.sql`, which
 cascades learner quiz tables on account deletion while keeping active-account
 quiz attempts immutable and blocking self-deletion of editorial accounts),
-hard-deletes the user via Supabase Auth Admin, and cleans up any private avatar
-object in Storage afterwards.
+strictly removes any private avatar object in Storage first so Storage failures
+surface as a retryable `503` before account removal, and then hard-deletes the
+user via Supabase Auth Admin.
 Production clients use the Edge route. The historical parity checklist is in
 [SUPABASE_API_ROUTE_PARITY.md](SUPABASE_API_ROUTE_PARITY.md).
 `backend/tools/apply_staging_migrations.py` applies ordered migrations only to

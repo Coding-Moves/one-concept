@@ -933,6 +933,32 @@ async function deleteOldAvatar(ref: unknown, userId: string, config: ApiConfig, 
   } catch { /* A failed old-object cleanup must not undo the saved profile. */ }
 }
 
+async function deleteAvatarStrict(ref: unknown, userId: string, config: ApiConfig, fetcher: Fetcher): Promise<void> {
+  if (typeof ref !== 'string' || !new RegExp(`^avatars/${userId}/[a-f0-9]{32}\\.jpg$`).test(ref)) return;
+  let result: Response;
+  try {
+    result = await fetcher(`${config.supabaseUrl}/storage/v1/object/profile-avatars`, {
+      method: 'DELETE',
+      headers: {
+        apikey: config.serviceRoleKey,
+        authorization: `Bearer ${config.serviceRoleKey}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ prefixes: [ref] }),
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+    });
+  } catch (failure) {
+    const reason = (failure instanceof Error || failure instanceof DOMException) &&
+      (failure.name === 'TimeoutError' || failure.name === 'AbortError')
+      ? 'timeout' : 'network';
+    throw new UpstreamError('storage', 0, 'avatar-delete', reason);
+  }
+  if (!result.ok && result.status !== 404) {
+    throw new UpstreamError('storage', result.status, 'avatar-delete');
+  }
+}
+
 async function readAvatar(request: Request): Promise<Uint8Array> {
   const length = request.headers.get('content-length');
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > 5 * 1024 * 1024)) {
@@ -2369,8 +2395,8 @@ export function createHandler(config: ApiConfig, fetcher: Fetcher = fetch,
             }
             return unavailable(cors);
           }
+          await deleteAvatarStrict(check.avatar_ref, userId, config, fetcher);
           await deleteAuthUser(userId, config, fetcher);
-          await deleteOldAvatar(check.avatar_ref, userId, config, fetcher);
           return privateNoContent(cors);
         }
         const body = await readJson(request);

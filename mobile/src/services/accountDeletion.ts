@@ -14,7 +14,7 @@ export function deleteAccountErrorMessage(error: unknown): string {
   }
   if (error instanceof ApiError) {
     if (error.status === 0 && error.detail === 'timeout') {
-      return 'The deletion request timed out. Your account was not deleted. Check your connection and try again.';
+      return 'The deletion request timed out. Check your connection and try again, or sign out and sign back in to confirm your account status.';
     }
     if (error.status === 0) {
       return 'Could not reach the server. Check your internet connection and try again.';
@@ -50,7 +50,7 @@ export async function requestAccountDeletion(expectedUserId: string): Promise<vo
     expectedUserId,
     body: { confirm: DELETE_CONFIRMATION_WORD },
     rateLimitScope: 'request',
-    timeoutMs: 15_000,
+    timeoutMs: 30_000,
   });
 }
 

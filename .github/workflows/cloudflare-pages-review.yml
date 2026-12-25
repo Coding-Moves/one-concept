@@ -5,11 +5,15 @@
 #   - secret:   CLOUDFLARE_API_TOKEN  (Account -> Cloudflare Pages: Edit)
 #   - variable: CLOUDFLARE_ACCOUNT_ID
 #
-# Repository-level public build variables (no privileged keys):
-#   - VITE_API_URL
-#   - VITE_SUPABASE_URL
-#   - VITE_SUPABASE_PUBLISHABLE_KEY
-#   - VITE_ENVIRONMENT
+# Target-specific public build variables (no privileged keys):
+#   - target=production (main only):
+#       VITE_API_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_ENVIRONMENT
+#   - target=preview + preview_config=staging (default for previews):
+#       STAGING_VITE_API_URL, STAGING_VITE_SUPABASE_URL,
+#       STAGING_VITE_SUPABASE_PUBLISHABLE_KEY, STAGING_VITE_ENVIRONMENT
+#   - target=preview + preview_config=static-fixture:
+#       Uses non-routable RFC 2606 fixture values to verify Cloudflare Pages
+#       routing, redirects, headers, and CSP without connecting to production.
 name: Deploy Review Site (Cloudflare Pages)
 
 on:
@@ -22,6 +26,13 @@ on:
         options:
           - preview
           - production
+      preview_config:
+        description: "Preview build configuration (used only when target is preview; ignored for production)"
+        type: choice
+        default: staging
+        options:
+          - staging
+          - static-fixture
 
 permissions:
   contents: read
@@ -58,28 +69,101 @@ jobs:
             exit 1
           fi
 
-      - name: Verify required Cloudflare and public build configuration
+      - name: Verify Cloudflare credentials and resolve target-specific build config
         shell: bash
         env:
+          TARGET: ${{ inputs.target }}
+          PREVIEW_CONFIG: ${{ inputs.preview_config }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_ENVIRONMENT: ${{ vars.VITE_ENVIRONMENT }}
+          PROD_VITE_API_URL: ${{ vars.VITE_API_URL }}
+          PROD_VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          PROD_VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          PROD_VITE_ENVIRONMENT: ${{ vars.VITE_ENVIRONMENT }}
+          STAGING_VITE_API_URL: ${{ vars.STAGING_VITE_API_URL }}
+          STAGING_VITE_SUPABASE_URL: ${{ vars.STAGING_VITE_SUPABASE_URL }}
+          STAGING_VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.STAGING_VITE_SUPABASE_PUBLISHABLE_KEY }}
+          STAGING_VITE_ENVIRONMENT: ${{ vars.STAGING_VITE_ENVIRONMENT }}
+          PROD_REF_GUARD: egdszjoesxlccauahmsx
+          STAGING_REF_GUARD: zhrulokgngjceqgjkcmw
         run: |
           set -euo pipefail
           missing=()
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID VITE_API_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_ENVIRONMENT; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [ -z "${!name:-}" ]; then
               missing+=("$name")
             fi
           done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing required GitHub secret(s)/variable(s): ${missing[*]}"
+
+          if [ "$TARGET" = "production" ]; then
+            config_source="production repository variables"
+            api_url="${PROD_VITE_API_URL:-}"
+            supabase_url="${PROD_VITE_SUPABASE_URL:-}"
+            publishable_key="${PROD_VITE_SUPABASE_PUBLISHABLE_KEY:-}"
+            environment_label="${PROD_VITE_ENVIRONMENT:-}"
+            [ -z "$api_url" ] && missing+=("VITE_API_URL")
+            [ -z "$supabase_url" ] && missing+=("VITE_SUPABASE_URL")
+            [ -z "$publishable_key" ] && missing+=("VITE_SUPABASE_PUBLISHABLE_KEY")
+            [ -z "$environment_label" ] && missing+=("VITE_ENVIRONMENT")
+            if [ "${#missing[@]}" -eq 0 ]; then
+              if [[ "${api_url,,}" == *"$STAGING_REF_GUARD"* || "${supabase_url,,}" == *"$STAGING_REF_GUARD"* ]]; then
+                echo "::error::Production builds must never target the staging Supabase project."
+                exit 1
+              fi
+            fi
+          elif [ "$PREVIEW_CONFIG" = "staging" ]; then
+            config_source="staging repository variables"
+            api_url="${STAGING_VITE_API_URL:-}"
+            supabase_url="${STAGING_VITE_SUPABASE_URL:-}"
+            publishable_key="${STAGING_VITE_SUPABASE_PUBLISHABLE_KEY:-}"
+            environment_label="${STAGING_VITE_ENVIRONMENT:-}"
+            [ -z "$api_url" ] && missing+=("STAGING_VITE_API_URL")
+            [ -z "$supabase_url" ] && missing+=("STAGING_VITE_SUPABASE_URL")
+            [ -z "$publishable_key" ] && missing+=("STAGING_VITE_SUPABASE_PUBLISHABLE_KEY")
+            [ -z "$environment_label" ] && missing+=("STAGING_VITE_ENVIRONMENT")
+            if [ "${#missing[@]}" -eq 0 ]; then
+              api_norm="${api_url%/}"
+              supabase_norm="${supabase_url%/}"
+              prod_api_norm="${PROD_VITE_API_URL%/}"
+              prod_supabase_norm="${PROD_VITE_SUPABASE_URL%/}"
+              if [[ "${api_norm,,}" == *"$PROD_REF_GUARD"* || "${supabase_norm,,}" == *"$PROD_REF_GUARD"* ]] || \
+                 { [ -n "$prod_api_norm" ] && [ "${api_norm,,}" = "${prod_api_norm,,}" ]; } || \
+                 { [ -n "$prod_supabase_norm" ] && [ "${supabase_norm,,}" = "${prod_supabase_norm,,}" ]; }; then
+                echo "::error::Preview builds must never target the production Supabase project."
+                exit 1
+              fi
+            fi
+          elif [ "$PREVIEW_CONFIG" = "static-fixture" ]; then
+            config_source="non-routable static preview fixtures"
+            api_url="https://api.example.invalid"
+            supabase_url="https://auth.example.invalid"
+            publishable_key="sb_publishable_static_preview_fixture"
+            environment_label="Preview · static check"
+          else
+            echo "::error::Unsupported preview_config: $PREVIEW_CONFIG"
             exit 1
           fi
-          echo "All required Cloudflare and public Vite build settings are present (values redacted)."
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub secret(s)/variable(s) for $TARGET ($config_source): ${missing[*]}"
+            exit 1
+          fi
+
+          for val in "$api_url" "$supabase_url" "$publishable_key" "$environment_label"; do
+            if [[ "$val" == *$'\n'* || "$val" == *$'\r'* ]]; then
+              echo "::error::Public Vite build variables must be single-line values."
+              exit 1
+            fi
+          done
+
+          {
+            printf 'RESOLVED_CONFIG_SOURCE=%s\n' "$config_source"
+            printf 'VITE_API_URL=%s\n' "$api_url"
+            printf 'VITE_SUPABASE_URL=%s\n' "$supabase_url"
+            printf 'VITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$publishable_key"
+            printf 'VITE_ENVIRONMENT=%s\n' "$environment_label"
+          } >> "$GITHUB_ENV"
+          echo "Resolved build configuration using $config_source (values redacted)."
 
       - uses: actions/setup-node@v7
         with:
@@ -97,11 +181,6 @@ jobs:
 
       - name: Build static bundle for Cloudflare Pages
         working-directory: admin
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_ENVIRONMENT: ${{ vars.VITE_ENVIRONMENT }}
         run: |
           set -euo pipefail
           npm run build
@@ -157,6 +236,7 @@ jobs:
             echo ""
             echo "- Project: \`$CLOUDFLARE_PROJECT_NAME\` (Direct Upload)"
             echo "- Branch target: \`$deploy_branch\`"
+            echo "- Config source: \`${RESOLVED_CONFIG_SOURCE}\`"
             echo "- Commit: \`$GITHUB_SHA\`"
             if [ -n "$preview_url" ]; then
               echo "- Deployment URL: $preview_url"

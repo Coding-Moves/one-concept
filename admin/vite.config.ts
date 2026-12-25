@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { readConfig } from "./src/config.ts";
 import { cloudflarePagesRedirects, pagesHeaders } from "./src/hosting.ts";
@@ -39,17 +39,31 @@ export default defineConfig(({ command, mode }) => {
                 key: config.key,
               })});\n`);
             if (isCloudflareTarget) {
-              // Relocate .html pages whose extensionless names conflict with
-              // Cloudflare Pages pretty-URL stripping (privacy.html vs privacy/).
-              for (const [source, destinationDir] of [
-                ["dist/privacy.html", "dist/review-privacy"],
-                ["dist/about.html", "dist/review-about"],
+              // Flatten directory-index pages and relocate colliding .html files
+              // into flat dist/*.html assets so Cloudflare Pages serves exact
+              // 200 responses without 308 trailing-slash or .html redirects.
+              for (const [source, destination] of [
+                ["dist/privacy.html", "dist/review-privacy.html"],
+                ["dist/about.html", "dist/review-about.html"],
+                ["dist/privacy/index.html", "dist/learner-privacy.html"],
+                ["dist/confirmed/index.html", "dist/confirmed.html"],
+                ["dist/reset-password/index.html", "dist/reset-password.html"],
+                ["dist/p/index.html", "dist/p.html"],
               ]) {
                 const srcPath = resolve(source);
                 if (existsSync(srcPath)) {
-                  const dirPath = resolve(destinationDir);
-                  mkdirSync(dirPath, { recursive: true });
-                  renameSync(srcPath, resolve(dirPath, "index.html"));
+                  renameSync(srcPath, resolve(destination));
+                }
+              }
+              for (const emptyDir of [
+                "dist/privacy",
+                "dist/confirmed",
+                "dist/reset-password",
+                "dist/p",
+              ]) {
+                const dirPath = resolve(emptyDir);
+                if (existsSync(dirPath)) {
+                  rmdirSync(dirPath);
                 }
               }
               writeFileSync(resolve("dist/_redirects"), cloudflarePagesRedirects());

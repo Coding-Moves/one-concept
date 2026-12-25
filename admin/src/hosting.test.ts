@@ -21,14 +21,25 @@ describe("static-host response headers", () => {
 });
 
 describe("Cloudflare Pages redirects", () => {
-  it("uses valid Cloudflare Pages 200 rewrites without Netlify force flags or SPA loops", () => {
+  it("uses canonical extensionless 200 rewrites ordered ahead of placeholder rules", () => {
     const redirects = cloudflarePagesRedirects();
+    const lines = redirects.trim().split("\n").map(line => line.trim().split(/\s+/));
     expect(redirects).not.toContain("!");
     expect(redirects).not.toMatch(/^\/\*\s/m);
-    expect(redirects).toContain("/account/callback  /account.html              200");
-    expect(redirects).toContain("/p/:token          /p/index.html              200");
-    expect(redirects).toContain("/privacy.html      /review-privacy/index.html 200");
-    expect(redirects).toContain("/about.html        /review-about/index.html   200");
-    expect(redirects).toContain("/about             /review-about/index.html   200");
+    expect(lines).toEqual([
+      ["/account/callback", "/account", "200"],
+      ["/privacy", "/learner-privacy", "200"],
+      ["/privacy/", "/learner-privacy", "200"],
+      ["/privacy.html", "/review-privacy", "200"],
+      ["/about.html", "/review-about", "200"],
+      ["/about", "/review-about", "200"],
+      ["/p/:token", "/p", "200"],
+    ]);
+    for (const [, target, status] of lines) {
+      expect(status).toBe("200");
+      expect(target).not.toMatch(/\.html$/);
+    }
+    const firstDynamic = lines.findIndex(([source]) => source.includes(":") || source.includes("*"));
+    expect(firstDynamic).toBe(lines.length - 1);
   });
 });

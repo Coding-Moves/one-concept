@@ -1,0 +1,164 @@
+# Deploys the static One Concept Review & public account site (admin/) to
+# Cloudflare Pages using Direct Upload (never Git Integration) via Wrangler.
+#
+# Organization-level credentials (shared across selected Coding Moves repos):
+#   - secret:   CLOUDFLARE_API_TOKEN  (Account -> Cloudflare Pages: Edit)
+#   - variable: CLOUDFLARE_ACCOUNT_ID
+#
+# Repository-level public build variables (no privileged keys):
+#   - VITE_API_URL
+#   - VITE_SUPABASE_URL
+#   - VITE_SUPABASE_PUBLISHABLE_KEY
+#   - VITE_ENVIRONMENT
+name: Deploy Review Site (Cloudflare Pages)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment target (preview on any branch; production on main only)"
+        type: choice
+        default: preview
+        options:
+          - preview
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-review-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_PROJECT_NAME: one-concept-review
+      DEPLOY_TARGET: cloudflare
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Enforce main-only rule for production deployments
+        if: inputs.target == 'production'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production Cloudflare Pages deploys must run from refs/heads/main."
+            exit 1
+          fi
+          remote_main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$remote_main" != "$GITHUB_SHA" ]; then
+            echo "::error::Production deploy must match the current remote main commit."
+            exit 1
+          fi
+
+      - name: Verify required Cloudflare and public build configuration
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_ENVIRONMENT: ${{ vars.VITE_ENVIRONMENT }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID VITE_API_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_ENVIRONMENT; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub secret(s)/variable(s): ${missing[*]}"
+            exit 1
+          fi
+          echo "All required Cloudflare and public Vite build settings are present (values redacted)."
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: Install admin dependencies
+        working-directory: admin
+        run: npm ci
+
+      - name: Run admin unit tests
+        working-directory: admin
+        run: npm test
+
+      - name: Build static bundle for Cloudflare Pages
+        working-directory: admin
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_ENVIRONMENT: ${{ vars.VITE_ENVIRONMENT }}
+        run: |
+          set -euo pipefail
+          npm run build
+          test -f dist/_headers
+          test -f dist/_redirects
+          test -f dist/public-config.js
+          test -f dist/account.html
+          test -f dist/privacy/index.html
+          test -f dist/review-privacy/index.html
+          test -f dist/review-about/index.html
+          test ! -e dist/privacy.html
+          test ! -e dist/about.html
+          ! grep -q '!' dist/_redirects
+
+      - name: Ensure Cloudflare Pages Direct Upload project exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          projects=$(npx --yes wrangler@4 pages project list)
+          if printf '%s\n' "$projects" | grep -Eq "(^|[[:space:]│|])${CLOUDFLARE_PROJECT_NAME}([[:space:]│|]|$)"; then
+            echo "Cloudflare Pages project '$CLOUDFLARE_PROJECT_NAME' already exists."
+          else
+            echo "Creating Cloudflare Pages Direct Upload project '$CLOUDFLARE_PROJECT_NAME' (production branch: main)..."
+            npx --yes wrangler@4 pages project create "$CLOUDFLARE_PROJECT_NAME" --production-branch=main
+          fi
+
+      - name: Deploy to Cloudflare Pages via Wrangler Direct Upload
+        working-directory: admin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = "production" ]; then
+            deploy_branch="main"
+          else
+            deploy_branch="preview"
+          fi
+          commit_msg=$(git log -1 --pretty=%s)
+          log_file="${RUNNER_TEMP}/cf-pages-deploy.log"
+          npx --yes wrangler@4 pages deploy dist \
+            --project-name="$CLOUDFLARE_PROJECT_NAME" \
+            --branch="$deploy_branch" \
+            --commit-hash="$GITHUB_SHA" \
+            --commit-message="$commit_msg" \
+            --commit-dirty=false | tee "$log_file"
+          preview_url=$(grep -Eo 'https://[a-z0-9.-]+\.pages\.dev' "$log_file" | tail -n 1 || true)
+          {
+            echo "## Cloudflare Pages deployment ($TARGET)"
+            echo ""
+            echo "- Project: \`$CLOUDFLARE_PROJECT_NAME\` (Direct Upload)"
+            echo "- Branch target: \`$deploy_branch\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            if [ -n "$preview_url" ]; then
+              echo "- Deployment URL: $preview_url"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

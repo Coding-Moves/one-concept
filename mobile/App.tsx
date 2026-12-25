@@ -11,12 +11,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SpaceGrotesk_700Bold, useFonts } from '@expo-google-fonts/space-grotesk';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
+import { ComponentProps, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AchievementCelebration } from './src/components/AchievementCelebration';
 import { AppRecoveryBoundary } from './src/components/AppRecoveryBoundary';
 import { ConfigurationState } from './src/components/ConfigurationState';
+import { LaunchAnimation } from './src/components/LaunchAnimation';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { SyncStatusBanner } from './src/components/SyncStatusBanner';
 import { StagingBanner } from './src/components/StagingBanner';
@@ -229,22 +230,17 @@ export default function App() {
   // otherwise never be undone).
   const ready = fontsLoaded || !!fontError;
 
-  // Hide the native splash once the first frame has actually laid out, so it
-  // hands straight over to real UI with no blank frame. Guard with a ref so
-  // later layout passes (rotation, keyboard) don't call hideAsync again.
-  const splashHidden = useRef(false);
-  const onLayoutRootView = useCallback(() => {
-    if (splashHidden.current) return;
-    splashHidden.current = true;
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+  // LaunchAnimation hides the native splash once its own copy of the logo is
+  // on screen, so there is no blank frame. It plays once per cold start.
+  const [launching, setLaunching] = useState(true);
+  const endLaunch = useCallback(() => setLaunching(false), []);
 
   // The native splash stays up (preventAutoHideAsync above) until we're ready —
   // titles never flash in the fallback font, and there's no blank flash.
   if (!ready) return null;
 
   return (
-    <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
+    <View style={{ flex: 1 }}>
       <AppRecoveryBoundary>
         <SafeAreaProvider>
           <ThemeProvider>
@@ -262,6 +258,7 @@ export default function App() {
           </ThemeProvider>
         </SafeAreaProvider>
       </AppRecoveryBoundary>
+      {launching && <LaunchAnimation onDone={endLaunch} />}
     </View>
   );
 }

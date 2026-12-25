@@ -7,6 +7,12 @@ claims as completed work.
 
 ## Current status
 
+### Cloudflare Pages Direct Upload preview setup — 2026-12-25
+
+- Scope: prepare the static review and public account site (`admin/`) for Cloudflare Pages Direct Upload via GitHub Actions and Wrangler while keeping the default Netlify build and live DNS untouched for rollback safety. Also reconciles `github/main` (PR #543 `docs/ANDROID_FIRST_RUN.md`) into `develop` without altering PR #542.
+- Implementation: `7d03a24` merges `github/main` cleanly into the branch. `9f21014` adds `Strict-Transport-Security: max-age=31536000` to `pagesHeaders()`, exports `cloudflarePagesRedirects()` without Netlify force flags or `/*` SPA loops, and teaches `admin/vite.config.ts` (`DEPLOY_TARGET=cloudflare`) to relocate `dist/privacy.html` → `dist/review-privacy/index.html` and `dist/about.html` → `dist/review-about/index.html` with `200` rewrites so Cloudflare Pages pretty-URL `.html` stripping cannot redirect Google OAuth Branding's `/privacy.html` onto the learner `/privacy` policy. `f19f6bc` adds `.github/workflows/cloudflare-pages-review.yml` (`workflow_dispatch`, `preview` / `main`-gated `production`) using Wrangler v4 Direct Upload (`one-concept-review`, `--production-branch=main`) with org-level `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` and repo-level public `VITE_*` variables.
+- Validation: `admin` Vitest (`7/7` files, `28/28` tests), default Netlify `npm run build`, `DEPLOY_TARGET=cloudflare npm run build`, full Playwright browser suite (`82/82` passed), workflow YAML parsing, and `git diff --check` all passed locally. Live Cloudflare Pages preview creation, route/header probing on `*.pages.dev`, custom-domain cutover, and Netlify removal remain pending.
+
 ### Unified One Focus brand identity — issue #519, 2026-12-01
 
 - Scope: replace the inherited/placeholder app mark with one original One Focus identity across the Expo launcher, Android adaptive and themed icons, splash/favicon, review-site favicons and install metadata, and the public image already used by Auth emails. The existing text wordmark remains a live, accessible fallback in email and web UI.

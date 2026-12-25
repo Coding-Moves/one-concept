@@ -43,13 +43,14 @@ async def main() -> int:
                     stage = "profile_avatar_bucket"
                     bucket_ready = await connection.scalar(text("""
                         select exists (
-                          select 1 from storage.buckets
-                          where id = 'profile-avatars'
-                            and public = false
-                            and file_size_limit = 262144
-                            and allowed_mime_types @> array[
+                          select 1 from storage.buckets b
+                          where b.id = 'profile-avatars'
+                            and b.public = false
+                            and b.file_size_limit = 262144
+                            and b.allowed_mime_types @> array[
                               'image/jpeg', 'image/png', 'image/webp'
                             ]::text[]
+                            and coalesce(to_jsonb(b)->>'versioning_status', 'DISABLED') = 'DISABLED'
                         )
                     """))
         print("supabase_cutover_schema=" + ("ready" if schema_ready else "missing"))

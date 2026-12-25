@@ -936,8 +936,58 @@ async function deleteOldAvatar(ref: unknown, userId: string, config: ApiConfig, 
 const AVATAR_LIST_LIMIT = 100;
 const AVATAR_LIST_MAX_PAGES = 50;
 const AVATAR_DELETE_BATCH = 100;
+const AVATAR_CLEANUP_MAX_PASSES = 3;
 
-async function listAvatarFolder(folder: string, offset: number, config: ApiConfig, fetcher: Fetcher): Promise<unknown[]> {
+type AvatarDeleteTarget = string | { path: string; versionId: string };
+
+async function avatarBucketVersioningEnabled(config: ApiConfig, fetcher: Fetcher): Promise<boolean> {
+  let result: Response;
+  try {
+    result = await fetcher(`${config.supabaseUrl}/storage/v1/bucket/profile-avatars`, {
+      method: 'GET',
+      headers: {
+        apikey: config.serviceRoleKey,
+        authorization: `Bearer ${config.serviceRoleKey}`,
+      },
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+    });
+  } catch (failure) {
+    const reason = (failure instanceof Error || failure instanceof DOMException) &&
+      (failure.name === 'TimeoutError' || failure.name === 'AbortError')
+      ? 'timeout' : 'network';
+    throw new UpstreamError('storage', 0, 'avatar-bucket', reason);
+  }
+  if (!result.ok) {
+    throw new UpstreamError('storage', result.status, 'avatar-bucket');
+  }
+  let bucket: unknown;
+  try {
+    bucket = await result.json();
+  } catch {
+    throw new UpstreamError('storage', result.status, 'avatar-bucket');
+  }
+  if (typeof bucket !== 'object' || bucket === null || Array.isArray(bucket)) {
+    throw new UpstreamError('storage', result.status, 'avatar-bucket');
+  }
+  const status = (bucket as JsonObject).versioning_status;
+  if (status === undefined || status === null || status === 'DISABLED') return false;
+  if (status === 'ENABLED' || status === 'SUSPENDED') return true;
+  throw new UpstreamError('storage', result.status, 'avatar-bucket');
+}
+
+async function listAvatarFolder(folder: string, offset: number, versioned: boolean,
+  config: ApiConfig, fetcher: Fetcher): Promise<unknown[]> {
+  const payload: JsonObject = {
+    prefix: folder,
+    limit: AVATAR_LIST_LIMIT,
+    offset,
+    sortBy: { column: 'name', order: 'asc' },
+  };
+  if (versioned) {
+    payload.noncurrentVersions = 'include';
+    payload.deleteMarkers = 'include';
+  }
   let result: Response;
   try {
     result = await fetcher(`${config.supabaseUrl}/storage/v1/object/list/profile-avatars`, {
@@ -947,12 +997,7 @@ async function listAvatarFolder(folder: string, offset: number, config: ApiConfi
         authorization: `Bearer ${config.serviceRoleKey}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({
-        prefix: folder,
-        limit: AVATAR_LIST_LIMIT,
-        offset,
-        sortBy: { column: 'name', order: 'asc' },
-      }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10000),
       redirect: 'error',
     });
@@ -977,14 +1022,12 @@ async function listAvatarFolder(folder: string, offset: number, config: ApiConfi
   return entries;
 }
 
-async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, config: ApiConfig, fetcher: Fetcher): Promise<void> {
-  if (!UUID.test(userId)) {
-    throw new UpstreamError('storage', 0, 'avatar-list');
-  }
+async function collectUserAvatarTargets(userId: string, versioned: boolean, avatarRef: unknown,
+  config: ApiConfig, fetcher: Fetcher): Promise<AvatarDeleteTarget[]> {
   const rootPrefix = `avatars/${userId}`;
   const folders = [rootPrefix];
   const visited = new Set<string>([rootPrefix]);
-  const keysToDelete = new Set<string>();
+  const targets = new Map<string, AvatarDeleteTarget>();
   let pages = 0;
 
   while (folders.length > 0) {
@@ -995,7 +1038,7 @@ async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, confi
         throw new UpstreamError('storage', 0, 'avatar-list');
       }
       pages += 1;
-      const entries = await listAvatarFolder(folder, offset, config, fetcher);
+      const entries = await listAvatarFolder(folder, offset, versioned, config, fetcher);
       for (const raw of entries) {
         if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
           throw new UpstreamError('storage', 0, 'avatar-list');
@@ -1007,13 +1050,21 @@ async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, confi
           throw new UpstreamError('storage', 0, 'avatar-list');
         }
         const fullKey = `${folder}/${name}`;
-        if (entry.id === null) {
+        if (entry.id === null && entry.is_delete_marker !== true
+            && (entry.version === null || entry.version === undefined)) {
           if (!visited.has(fullKey)) {
             visited.add(fullKey);
             folders.push(fullKey);
           }
         } else if (typeof entry.id === 'string' && entry.id.length > 0) {
-          keysToDelete.add(fullKey);
+          if (versioned) {
+            if (typeof entry.version !== 'string' || entry.version.length === 0) {
+              throw new UpstreamError('storage', 0, 'avatar-list');
+            }
+            targets.set(`v:${fullKey}\0${entry.version}`, { path: fullKey, versionId: entry.version });
+          } else {
+            targets.set(`p:${fullKey}`, fullKey);
+          }
         } else {
           throw new UpstreamError('storage', 0, 'avatar-list');
         }
@@ -1023,14 +1074,18 @@ async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, confi
     }
   }
 
-  if (typeof avatarRef === 'string'
+  if (!versioned && typeof avatarRef === 'string'
       && new RegExp(`^avatars/${userId}/[a-f0-9]{32}\\.jpg$`).test(avatarRef)) {
-    keysToDelete.add(avatarRef);
+    targets.set(`p:${avatarRef}`, avatarRef);
   }
 
-  const keys = [...keysToDelete];
-  for (let i = 0; i < keys.length; i += AVATAR_DELETE_BATCH) {
-    const batch = keys.slice(i, i + AVATAR_DELETE_BATCH);
+  return [...targets.values()];
+}
+
+async function deleteAvatarTargets(targets: AvatarDeleteTarget[],
+  config: ApiConfig, fetcher: Fetcher): Promise<void> {
+  for (let i = 0; i < targets.length; i += AVATAR_DELETE_BATCH) {
+    const batch = targets.slice(i, i + AVATAR_DELETE_BATCH);
     let result: Response;
     try {
       result = await fetcher(`${config.supabaseUrl}/storage/v1/object/profile-avatars`, {
@@ -1053,6 +1108,23 @@ async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, confi
     if (!result.ok && result.status !== 404) {
       throw new UpstreamError('storage', result.status, 'avatar-delete');
     }
+  }
+}
+
+async function deleteUserAvatarsStrict(userId: string, avatarRef: unknown, config: ApiConfig, fetcher: Fetcher): Promise<void> {
+  if (!UUID.test(userId)) {
+    throw new UpstreamError('storage', 0, 'avatar-list');
+  }
+  const versioned = await avatarBucketVersioningEnabled(config, fetcher);
+  for (let pass = 0; pass <= AVATAR_CLEANUP_MAX_PASSES; pass += 1) {
+    const targets = await collectUserAvatarTargets(
+      userId, versioned, pass === 0 ? avatarRef : null, config, fetcher,
+    );
+    if (targets.length === 0) return;
+    if (pass === AVATAR_CLEANUP_MAX_PASSES) {
+      throw new UpstreamError('storage', 0, 'avatar-delete');
+    }
+    await deleteAvatarTargets(targets, config, fetcher);
   }
 }
 

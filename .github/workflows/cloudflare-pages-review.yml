@@ -188,12 +188,20 @@ jobs:
           test -f dist/_redirects
           test -f dist/public-config.js
           test -f dist/account.html
-          test -f dist/privacy/index.html
-          test -f dist/review-privacy/index.html
-          test -f dist/review-about/index.html
+          test -f dist/confirmed.html
+          test -f dist/reset-password.html
+          test -f dist/p.html
+          test -f dist/learner-privacy.html
+          test -f dist/review-privacy.html
+          test -f dist/review-about.html
           test ! -e dist/privacy.html
           test ! -e dist/about.html
+          test ! -e dist/privacy
+          test ! -e dist/confirmed
+          test ! -e dist/reset-password
+          test ! -e dist/p
           ! grep -q '!' dist/_redirects
+          ! awk '{print $2}' dist/_redirects | grep -q '\.html$'
 
       - name: Ensure Cloudflare Pages Direct Upload project exists
         env:

@@ -1,6 +1,6 @@
 import { Alert, Linking } from 'react-native';
 
-export const SUPPORT_EMAIL = 'contactmuawia@gmail.com';
+export const SUPPORT_EMAIL = 'contact@codingmoves.com';
 
 /** Opens a deliberately non-diagnostic support message. */
 export function contactSupport(subject: string) {

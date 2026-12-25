@@ -130,7 +130,7 @@ function ThemedApp({ launching }: { launching: boolean }) {
         <StagingBanner />
         {!online && <OfflineBanner insetTop={false} />}
         <AuthScreen />
-        <PublicProfileLink />
+        <PublicProfileLink paused={launching} />
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       </SafeAreaView>
     );
@@ -154,7 +154,7 @@ function ThemedApp({ launching }: { launching: boolean }) {
       <StagingBanner />
       {!online && <OfflineBanner insetTop={false} />}
       <SyncStatusBanner />
-      <PublicProfileLink />
+      <PublicProfileLink paused={launching} />
       <View style={{ flex: 1 }}>
         <NavigationContainer key={session.user.id} ref={navigationRef} onReady={() => setReadyAccount(session.user.id)} theme={navigationTheme}>
           <WeeklyQuizNotificationNavigator ready={readyAccount === session.user.id} onOpen={openWeeklyQuiz} />

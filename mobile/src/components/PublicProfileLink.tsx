@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getPublicProfile, profileTokenFromLink, PublicProfile } from '../services/profileSharing';
 
 /** Public links work even while signed out; visitor data is never persisted. */
-export function PublicProfileLink() {
+export function PublicProfileLink({ paused = false }: { paused?: boolean }) {
   const { colors } = useTheme();
   const [token, setToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -43,8 +43,9 @@ export function PublicProfileLink() {
     return () => { current = false; subscription.remove(); };
   }, [token, attempt]);
   const close = () => { setToken(null); setProfile(null); setError(false); };
-  // Unmount the portal on close so its focus trap cannot cover account screens.
-  if (!token) return null;
+  // Unmount the portal on close (or while paused for the launch cover) so its
+  // focus trap cannot cover account screens or appear over LaunchAnimation.
+  if (paused || !token) return null;
   return <Modal visible onRequestClose={close} animationType="slide">
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={styles.content}>

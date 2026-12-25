@@ -16,9 +16,9 @@ requires the exact Expo SDK 57 documentation before writing mobile code.
 - Prefer a higher number of focused commits per PR. Separate independently
   reviewable behavior, UI, and documentation changes instead of bundling them;
   keep regression tests with the behavior they verify.
-- Keep as many meaningful, atomic commits as the chunk naturally produces in
-  its PR. There is no numeric maximum or minimum. Do not split a coherent
-  change into broken fragments or make empty commits to inflate the count.
+- Keep as many meaningful, atomic commits for the same chunk in its PR. There
+  is no numeric maximum or minimum. Do not split a coherent change into broken
+  fragments or make empty commits to inflate the count.
 - Group all commits for the same chunk into that PR; a small commit does not
   need a separate PR. Keep unrelated work for its own chunk.
 - Preserve the individual commits. Do not squash, amend away, or rewrite them
@@ -59,6 +59,45 @@ requires the exact Expo SDK 57 documentation before writing mobile code.
 - Team feature/fix PRs target `develop`, as documented in [RELEASING.md](RELEASING.md).
   Use a descriptive `codex/` branch for a new chunk unless the owner specifies
   a branch. Check the available base revision; do not assume local refs are current.
+
+### Mandatory branch synchronization before PR creation and merge readiness
+
+- **Before opening any PR**, fetch the latest remote references and update the
+  PR branch against the latest target branch. For normal feature/fix PRs, the
+  target is `develop`; for release PRs, the target is `main`.
+- Confirm the intended target branch and fetch it explicitly (for example,
+  `git fetch origin develop` or `git fetch origin main`). Do not rely on a
+  possibly stale local branch or remote-tracking reference.
+- Rebase the PR branch onto the latest target branch before opening the PR.
+  If the repository's branch-protection rules or team workflow require merging
+  instead of rebasing, follow that policy and document the reason. Never force
+  push without explicit authorization; if updating a PR branch requires a
+  force push after rebase, use `--force-with-lease` only after checking the
+  remote branch and ensuring no one else's work will be overwritten.
+- After rebasing, resolve conflicts deliberately, inspect the complete diff
+  against the target branch, and rerun all relevant tests and checks. Do not
+  open a PR while it is knowingly behind its target branch or has unresolved
+  conflicts.
+- **Before marking any PR ready for review or ready to merge**, fetch the
+  latest target branch again and synchronize the PR branch with it again.
+  Rebase onto the latest target branch (or use the repository-required
+  synchronization method), resolve any new conflicts, and rerun the relevant
+  validation. A PR that was current when opened may become outdated while
+  review or CI is in progress.
+- Immediately before requesting final review, enabling auto-merge, or merging,
+  verify that the PR head contains the latest target-branch changes and that
+  all required status checks have passed for the updated head commit.
+- If the target branch advances after the final synchronization, repeat the
+  synchronization and validation before treating the PR as ready to merge.
+- Do not claim that a PR is synchronized merely because GitHub displays it as
+  mergeable. Verify the actual base/head relationship and required checks.
+- Preserve the PR's focused scope and individual commits while synchronizing.
+  Do not squash, amend, or rewrite commit history except where explicitly
+  required by repository policy or authorized by the owner.
+- Record the synchronization commit/rebase outcome, target branch and SHA,
+  validation results, and any conflicts in `docs/WORK_LOG.md` and the PR
+  description when relevant.
+
 - `main` is production. A production release uses a `develop` to `main` PR and
   the release runbook. Merging deploys the backend; publish the mobile release
   separately after verifying the deployed API and worker revision.

@@ -92,6 +92,20 @@ BASELINE_0130_SQL = """select (
   ) > 0
 );"""
 
+# Migration 0130 can safely replace an older definition of this worker when
+# the surrounding verified schema is present. This lets staging repair a
+# partial 0130 state without accepting arbitrary schema drift.
+STAGING_0130_PREREQUISITES_SQL = """select (
+  to_regclass('public.profiles') is not null
+  and to_regprocedure('public.edge_api_health()') is not null
+  and to_regclass('public.edge_worker_jobs') is not null
+  and to_regclass('public.editorial_email_batches') is not null
+  and to_regclass('public.editorial_email_attempts') is not null
+  and exists (select 1 from pg_roles where rolname = 'anon')
+  and exists (select 1 from pg_roles where rolname = 'authenticated')
+  and exists (select 1 from pg_roles where rolname = 'service_role')
+);"""
+
 # Deterministic read-only catalog probes for historical post-0130 migrations so
 # existing staging/production databases bootstrap cleanly on the first automated
 # run without re-applying already installed SQL. Every future migration (>0138)
@@ -657,6 +671,13 @@ def _bootstrap_staging_plan(env: dict[str, str], files: list[Path]) -> list[Path
         if present is None:
             raise ValueError(f"Could not inspect staging schema for {path.name}")
         if any(present) and not all(present):
+            if path.name == BASELINE_CUTOFF_FILE and _query_bool(
+                env, STAGING_0130_PREREQUISITES_SQL
+            ):
+                # Keep 0130 pending so its atomic CREATE OR REPLACE repairs the
+                # stale worker. Do not mark a schema gap: later reviewed probes
+                # may already be installed and remain safe to bootstrap.
+                continue
             raise ValueError(f"Staging migration {path.name} has a partial schema baseline; inspect before migrating")
         if all(present):
             if saw_missing:

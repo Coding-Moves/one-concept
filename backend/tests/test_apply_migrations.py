@@ -201,6 +201,48 @@ def test_validate_migrations_for_pr_detects_contract_drift_and_immutability(tmp_
     assert any("deleted" in err and "0002_second.sql" in err for err in errors)
 
 
+@pytest.mark.parametrize("prerequisites_present", [True, False])
+def test_staging_bootstrap_handles_only_repairable_partial_0130(
+    monkeypatch, prerequisites_present
+):
+    files = runner.discover_migrations()
+    staging_runner = runner.staging_migration_runner
+
+    def fake_function_presence(_env, signatures):
+        if signatures == ("public.edge_api_stats(uuid)",):
+            return (True,)
+        for filename, probes in staging_runner.INCREMENTAL_PROBES.items():
+            if signatures == probes:
+                if filename == runner.BASELINE_CUTOFF_FILE:
+                    return (True, False)
+                return (True,) * len(probes)
+        raise AssertionError(f"unexpected probe: {signatures}")
+
+    def fake_query_bool(_env, query):
+        if query == runner.STAGING_0130_PREREQUISITES_SQL:
+            return prerequisites_present
+        if query == runner.BASELINE_0130_SQL:
+            return False
+        if "profile_avatar_ops" in query:
+            return False
+        return True
+
+    monkeypatch.setattr(staging_runner, "function_presence", fake_function_presence)
+    monkeypatch.setattr(runner, "_query_bool", fake_query_bool)
+
+    if not prerequisites_present:
+        with pytest.raises(ValueError, match="0130_supabase_email_ambiguous_delivery.sql has a partial"):
+            runner._bootstrap_staging_plan({}, files)
+        return
+
+    bootstrapped = runner._bootstrap_staging_plan({}, files)
+    bootstrapped_names = {path.name for path in bootstrapped}
+    assert runner.BASELINE_CUTOFF_FILE not in bootstrapped_names
+    assert "0131_opt_in_followed_topics.sql" in bootstrapped_names
+    assert "0137_editorial_queue_current_versions.sql" in bootstrapped_names
+    assert "0138_account_deletion.sql" not in bootstrapped_names
+
+
 # ------------------------------------------------------- PostgreSQL 16 tests
 
 

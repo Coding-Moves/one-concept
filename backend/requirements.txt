@@ -4,6 +4,6 @@ sqlalchemy[asyncio]==2.1.9
 asyncpg==0.32.0
 pydantic-settings==2.16.3
 pyjwt[crypto]==2.15.1
-httpx==0.28.1
+httpx==0.29.0
 
 Pillow==13.0.0

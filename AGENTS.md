@@ -151,8 +151,12 @@ Update the codebase map when an assigned change alters the structure or flow.
 - New account caches must participate in sign-out cleanup. Consider in-flight
   requests, account changes, and offline writes when modifying progress state.
 - SQL migrations are ordered and immutable once applied. Add a new migration
-  instead of changing one already applied. Add to `backend/migrations/applied.txt`
-  only after actual production application has been verified, never merely to pass CI.
+  instead of changing one already applied, and regenerate
+  `backend/schema/contract.json` against disposable PostgreSQL 16. Automated
+  staging and production application is handled by
+  `backend/tools/apply_migrations.py` via `.github/workflows/migrations.yml`
+  and tracked in `app_migrations.applied_migrations`; `backend/migrations/applied.txt`
+  is an archived historical ledger through `0137` and does not need manual edits.
 - `mobile/app.config.js` owns the app version. Keep `runtimeVersion` unchanged
   for JS-only releases; native changes require the native release procedure.
 

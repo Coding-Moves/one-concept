@@ -25,11 +25,13 @@ from pathlib import Path
 from typing import Mapping
 
 try:
+    from . import apply_staging_migrations as staging_migration_runner
     from .apply_staging_migrations import connection_environment, psql
 except ImportError:
     _tools_dir = str(Path(__file__).resolve().parent)
     if _tools_dir not in sys.path:
         sys.path.insert(0, _tools_dir)
+    import apply_staging_migrations as staging_migration_runner
     from apply_staging_migrations import connection_environment, psql
 
 
@@ -589,8 +591,91 @@ def _is_fresh_database(env: dict[str, str]) -> bool:
     )
 
 
-def _bootstrap_plan(env: dict[str, str], files: list[Path]) -> list[Path]:
+def _staging_migration_probe(env: dict[str, str], filename: str) -> tuple[bool, ...] | None:
+    """Read reviewed staging probes across the legacy and current baselines."""
+    number = migration_number(filename)
+    if number <= BASELINE_CUTOFF_NUM:
+        probes = staging_migration_runner.INCREMENTAL_PROBES.get(filename)
+        if probes is None:
+            return None
+        present = staging_migration_runner.function_presence(env, probes)
+        if present is None:
+            return None
+        if filename == BASELINE_CUTOFF_FILE:
+            return (*present, _query_bool(env, BASELINE_0130_SQL))
+        return present
+
+    probe_sql = BOOTSTRAP_PROBES.get(filename)
+    if probe_sql is None:
+        return None
+    return (_query_bool(env, f"select ({probe_sql});"),)
+
+
+def _bootstrap_staging_plan(env: dict[str, str], files: list[Path]) -> list[Path]:
+    """Bootstrap staging from its documented 0049 baseline and reviewed probes."""
+    has_profiles = _query_bool(env, "select to_regclass('public.profiles') is not null;")
+    if not has_profiles:
+        if _is_fresh_database(env):
+            return []
+        raise ValueError(
+            "Database has existing public objects without public.profiles; inspect before migrating"
+        )
+
+    baseline = staging_migration_runner.function_presence(
+        env, ("public.edge_api_stats(uuid)",)
+    )
+    if baseline is None:
+        raise ValueError("Could not inspect the verified 0049 staging baseline")
+    if baseline != (True,):
+        raise ValueError(
+            "Existing staging database does not match the verified 0049 baseline; inspect before automating migrations"
+        )
+
+    baseline_name = staging_migration_runner.INCREMENTAL_BASELINE
+    names = {path.name for path in files}
+    if baseline_name not in names:
+        raise ValueError(f"Expected staging baseline migration file {baseline_name} is missing")
+
+    legacy_files = [
+        path for path in files
+        if migration_number(baseline_name) < migration_number(path.name) <= BASELINE_CUTOFF_NUM
+    ]
+    if {path.name for path in legacy_files} != set(staging_migration_runner.INCREMENTAL_PROBES):
+        raise ValueError("Every staging migration from 0050 through 0130 must have a reviewed probe")
+
+    later_files = [path for path in files if migration_number(path.name) > BASELINE_CUTOFF_NUM]
+    if {path.name for path in later_files} != set(BOOTSTRAP_PROBES):
+        raise ValueError("Every staging migration after the verified 0130 baseline must have a reviewed probe")
+
+    bootstrapped = [
+        path for path in files
+        if migration_number(path.name) <= migration_number(baseline_name)
+    ]
+    saw_missing = False
+    for path in [*legacy_files, *later_files]:
+        present = _staging_migration_probe(env, path.name)
+        if present is None:
+            raise ValueError(f"Could not inspect staging schema for {path.name}")
+        if any(present) and not all(present):
+            raise ValueError(f"Staging migration {path.name} has a partial schema baseline; inspect before migrating")
+        if all(present):
+            if saw_missing:
+                raise ValueError(
+                    f"Non-contiguous staging schema state detected: {path.name} is present after an earlier missing migration"
+                )
+            bootstrapped.append(path)
+        else:
+            saw_missing = True
+    return bootstrapped
+
+
+def _bootstrap_plan(
+    env: dict[str, str], files: list[Path], *, target: str | None = None
+) -> list[Path]:
     """Determine which migrations are already installed on an untracked database."""
+    if target == "staging":
+        return _bootstrap_staging_plan(env, files)
+
     has_profiles = _query_bool(env, "select to_regclass('public.profiles') is not null;")
     if not has_profiles:
         if _is_fresh_database(env):
@@ -662,6 +747,7 @@ def run_migrations(
     env: dict[str, str],
     migrations_dir: Path = MIGRATIONS_DIR,
     *,
+    target: str | None = None,
     target_label: str = "database",
     dry_run: bool = False,
     reload_cache: bool = True,
@@ -721,7 +807,7 @@ def run_migrations(
                         )
                         return 2
             else:
-                bootstrapped_files = _bootstrap_plan(env, files)
+                bootstrapped_files = _bootstrap_plan(env, files, target=target)
                 bootstrapped_names = [f.name for f in bootstrapped_files]
                 bootstrapped_set = set(bootstrapped_names)
                 if bootstrapped_files:
@@ -798,7 +884,18 @@ def run_migrations(
                         print(redacted, file=sys.stderr)
                     return 1
 
-                if path.name in BOOTSTRAP_PROBES:
+                if target == "staging" and (
+                    path.name in staging_migration_runner.INCREMENTAL_PROBES
+                    or path.name in BOOTSTRAP_PROBES
+                ):
+                    staging_probe = _staging_migration_probe(env, path.name)
+                    if staging_probe is None or not all(staging_probe):
+                        print(
+                            f"Post-apply staging verification probe failed for {path.name}",
+                            file=sys.stderr,
+                        )
+                        return 1
+                elif path.name in BOOTSTRAP_PROBES:
                     if not _query_bool(env, f"select ({BOOTSTRAP_PROBES[path.name]});"):
                         print(
                             f"Post-apply verification probe failed for {path.name}",
@@ -908,6 +1005,7 @@ def main(argv: list[str] | None = None) -> int:
     return run_migrations(
         env,
         MIGRATIONS_DIR,
+        target=args.target,
         target_label=args.target,
         dry_run=args.dry_run,
         reload_cache=True,

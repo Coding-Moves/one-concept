@@ -123,9 +123,12 @@ idempotently before Edge deploys in `supabase-staging-deploy.yml` and
 - **Idempotency & safety:** applied migrations are tracked in the private table
   `app_migrations.applied_migrations` (revoked from `PUBLIC`, `anon`, and
   `authenticated`) with SHA-256 hashes. Existing staging (`0130+`) and
-  production (`0137+`) databases bootstrap automatically via catalog probes on
-  the first run. Manual `workflow_dispatch` also supports `dry_run=true` to
-  preview pending migrations without modifying the database.
+  production databases bootstrap automatically via reviewed catalog probes on
+  the first run. Staging starts from its documented `0049` baseline and probes
+  later migrations through `0138`; production requires the verified `0130`
+  baseline and probes later migrations. Manual `workflow_dispatch` also
+  supports `dry_run=true` to preview pending migrations without modifying the
+  database.
 - **Immutability:** migrations remain immutable once merged — never edit or
   delete an applied SQL file; add a new numbered migration and regenerate
   `backend/schema/contract.json` against disposable PostgreSQL 16.

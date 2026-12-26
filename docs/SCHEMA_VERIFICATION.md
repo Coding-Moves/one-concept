@@ -65,11 +65,13 @@ secret the schema check fails and Release cannot publish OTA or a GitHub release
 - `migrations.yml` runs a secret-free PR check (`Migrations applied check`)
   validating strict migration ordering, `backend/schema/contract.json` SHA-256
   parity, and immutability against the base branch. On trusted pushes/manual
-  runs of `develop`, a direct `supabase-staging` job applies pending migrations
-  via `backend/tools/apply_migrations.py` and runs `app.workers.schema_check`.
-  On trusted pushes/manual runs of `main`, a direct `production-schema` job
-  applies pending migrations via `backend/tools/apply_migrations.py` and runs
-  both `app.workers.schema_check` and `tools.verify_supabase_cutover_schema`.
+  runs of `develop`, a direct `supabase-staging` job bootstraps the documented
+  `0049` baseline, probes later migrations, applies pending migrations via
+  `backend/tools/apply_migrations.py`, and runs `app.workers.schema_check`. On
+  trusted pushes/manual runs of `main`, a direct `production-schema` job
+  requires the verified `0130` baseline, probes later migrations, applies
+  pending migrations via `backend/tools/apply_migrations.py`, and runs both
+  `app.workers.schema_check` and `tools.verify_supabase_cutover_schema`.
 - `production-schema.yml` is independently dispatchable on `main` only. It
   checks out the current commit, rejects a stale main revision, and reads the
   environment secret only in the verification step. No checkout-ref input or

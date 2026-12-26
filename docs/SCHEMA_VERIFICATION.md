@@ -68,8 +68,10 @@ secret the schema check fails and Release cannot publish OTA or a GitHub release
   runs of `develop`, a direct `supabase-staging` job bootstraps the documented
   `0049` baseline, probes later migrations, repairs a stale `0130` worker only
   when its reviewed prerequisite schema is present, applies pending migrations
-  via `backend/tools/apply_migrations.py`, and runs `app.workers.schema_check`. On
-  trusted pushes/manual runs of `main`, a direct `production-schema` job
+  via `backend/tools/apply_migrations.py`, and runs `app.workers.schema_check`.
+  Migration `0139` repairs the owner-reporting RPC bodies when their signatures
+  exist but their definitions are stale. On trusted pushes/manual runs of
+  `main`, a direct `production-schema` job
   requires the verified `0130` baseline, probes later migrations, applies
   pending migrations via `backend/tools/apply_migrations.py`, and runs both
   `app.workers.schema_check` and `tools.verify_supabase_cutover_schema`.

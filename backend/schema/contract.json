@@ -137,7 +137,8 @@
     "0135_optional_authenticator_email_copy.sql": "4001debc2422f6a2496f2c3805ba2ec6508a65a3ae9fbc4472252a283edcbda3",
     "0136_editorial_reinvite_unconfirmed.sql": "d91f5247c4d0395a744255a2985ed14a31d0f4f22663a3e40a950492851780fa",
     "0137_editorial_queue_current_versions.sql": "052cf96ba439cf3e06e19f20f38cc4c44bc4ef8d3574644a903a91c538b02ac8",
-    "0138_account_deletion.sql": "dfe22e43b7648637b5a8d01d6e307d5f8aa048886a7a547ca1f61e2710dc2627"
+    "0138_account_deletion.sql": "dfe22e43b7648637b5a8d01d6e307d5f8aa048886a7a547ca1f61e2710dc2627",
+    "0139_repair_owner_reporting_rpcs.sql": "69cc74702239ac7b06a4eb2e7cd3b8b08efb262387d189ee20c24307b03d771f"
   },
   "schema": {
     "columns": {

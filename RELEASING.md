@@ -125,11 +125,13 @@ idempotently before Edge deploys in `supabase-staging-deploy.yml` and
   `authenticated`) with SHA-256 hashes. Existing staging (`0130+`) and
   production databases bootstrap automatically via reviewed catalog probes on
   the first run. Staging starts from its documented `0049` baseline and probes
-  later migrations through `0138`; if its `0130` worker exists with the older
+  later migrations through `0139`; if its `0130` worker exists with the older
   definition, the runner repairs it only when the reviewed prerequisite schema
-  is present. Production requires the verified `0130` baseline and probes later
-  migrations. Manual `workflow_dispatch` also supports `dry_run=true` to preview
-  pending migrations without modifying the database.
+  is present. Migration `0139` also repairs owner-reporting function bodies that
+  older signature-only probes could miss. Production requires the verified
+  `0130` baseline and probes later migrations. Manual `workflow_dispatch` also
+  supports `dry_run=true` to preview pending migrations without modifying the
+  database.
 - **Immutability:** migrations remain immutable once merged — never edit or
   delete an applied SQL file; add a new numbered migration and regenerate
   `backend/schema/contract.json` against disposable PostgreSQL 16.

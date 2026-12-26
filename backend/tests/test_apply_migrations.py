@@ -241,12 +241,13 @@ def test_staging_bootstrap_handles_only_repairable_partial_0130(
     assert "0131_opt_in_followed_topics.sql" in bootstrapped_names
     assert "0137_editorial_queue_current_versions.sql" in bootstrapped_names
     assert "0138_account_deletion.sql" not in bootstrapped_names
+    assert "0139_repair_owner_reporting_rpcs.sql" not in bootstrapped_names
 
 
 # ------------------------------------------------------- PostgreSQL 16 tests
 
 
-async def test_bootstrap_from_0130_applies_0131_to_0138_and_reruns_idempotently(database, tmp_path):
+async def test_bootstrap_from_0130_applies_0131_to_0139_and_reruns_idempotently(database, tmp_path):
     """Simulates upgrading an existing staging database from 0130 to HEAD."""
     if not shutil.which("psql"):
         pytest.skip("psql is required for migration runner integration tests")
@@ -265,7 +266,7 @@ async def test_bootstrap_from_0130_applies_0131_to_0138_and_reruns_idempotently(
         assert runner.run_migrations(db_env, runner.MIGRATIONS_DIR, target_label="staging-test", dry_run=True) == 0
         assert not runner._query_bool(db_env, "select to_regclass('app_migrations.applied_migrations') is not null;")
 
-        # Live run bootstraps 0001-0130 and applies 0131-0138.
+        # Live run bootstraps 0001-0130 and applies 0131-0139.
         summary = tmp_path / "summary.md"
         assert runner.run_migrations(
             db_env, runner.MIGRATIONS_DIR, target_label="staging-test", summary_path=summary
@@ -273,7 +274,8 @@ async def test_bootstrap_from_0130_applies_0131_to_0138_and_reruns_idempotently(
         recorded = runner._fetch_recorded_migrations(db_env)
         assert len(recorded) == len(all_files)
         assert "0138_account_deletion.sql" in recorded
-        assert "Newly applied in this run: `8`" in summary.read_text(encoding="utf-8")
+        assert "0139_repair_owner_reporting_rpcs.sql" in recorded
+        assert "Newly applied in this run: `9`" in summary.read_text(encoding="utf-8")
 
         # Private tracking table must never be readable by anon or authenticated.
         for role in ("anon", "authenticated"):
@@ -301,7 +303,7 @@ async def test_bootstrap_from_0130_applies_0131_to_0138_and_reruns_idempotently(
         _drop_scratch_db(admin_env, dbname)
 
 
-async def test_bootstrap_staging_from_0049_applies_0050_to_0138_and_reruns_idempotently(database, tmp_path):
+async def test_bootstrap_staging_from_0049_applies_0050_to_0139_and_reruns_idempotently(database, tmp_path):
     """Uses the reviewed 0049 baseline for the existing staging project."""
     if not shutil.which("psql"):
         pytest.skip("psql is required for migration runner integration tests")
@@ -331,7 +333,7 @@ async def test_bootstrap_staging_from_0049_applies_0050_to_0138_and_reruns_idemp
         )
         dry_run_text = summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `49`" in dry_run_text
-        assert "Newly applied in this run: `89`" in dry_run_text
+        assert "Newly applied in this run: `90`" in dry_run_text
 
         # The real run applies and records only migrations after the verified baseline.
         applied_summary = tmp_path / "staging-summary.md"
@@ -345,9 +347,10 @@ async def test_bootstrap_staging_from_0049_applies_0050_to_0138_and_reruns_idemp
         recorded = runner._fetch_recorded_migrations(db_env)
         assert len(recorded) == len(all_files)
         assert "0138_account_deletion.sql" in recorded
+        assert "0139_repair_owner_reporting_rpcs.sql" in recorded
         text_summary = applied_summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `49`" in text_summary
-        assert "Newly applied in this run: `89`" in text_summary
+        assert "Newly applied in this run: `90`" in text_summary
 
         engine = create_async_engine(_async_dsn(database, dbname))
         try:
@@ -369,8 +372,8 @@ async def test_bootstrap_staging_from_0049_applies_0050_to_0138_and_reruns_idemp
         _drop_scratch_db(admin_env, dbname)
 
 
-async def test_bootstrap_from_0137_applies_0138_future_0139_and_enforces_guards(database, tmp_path):
-    """Simulates upgrading current production (at 0137) -> 0138 -> future 0139."""
+async def test_bootstrap_from_0137_repairs_owner_reporting_and_enforces_guards(database, tmp_path):
+    """Simulates the live 0137 baseline with old owner-reporting RPC bodies."""
     if not shutil.which("psql"):
         pytest.skip("psql is required for migration runner integration tests")
 
@@ -384,15 +387,29 @@ async def test_bootstrap_from_0137_applies_0138_future_0139_and_enforces_guards(
                 res = runner.psql(db_env, "-q", "-f", str(path))
                 assert res.returncode == 0, f"{path.name}: {res.stderr}"
 
-        # Bootstraps 0001-0137 and applies ONLY 0138.
+        # Recreate the historical function bodies that survived in staging
+        # despite the 0128 signatures being present.
+        for filename, function_name in (
+            ("0100_supabase_editorial_owner_operations_api.sql", "edge_api_editorial_owner_operations"),
+            ("0103_supabase_editorial_owner_events_api.sql", "edge_api_editorial_owner_events"),
+        ):
+            old_sql = (runner.MIGRATIONS_DIR / filename).read_text(encoding="utf-8")
+            create_function = f"create function public.{function_name}("
+            assert create_function in old_sql
+            old_sql = old_sql.replace(create_function, f"create or replace function public.{function_name}(", 1)
+            res = runner.psql_script(db_env, old_sql)
+            assert res.returncode == 0, f"{filename}: {res.stderr}"
+
+        # Bootstraps 0001-0137, then applies 0138 and repairs 0139.
         summary = tmp_path / "prod-summary.md"
         assert runner.run_migrations(
             db_env, runner.MIGRATIONS_DIR, target_label="prod-test", summary_path=summary
         ) == 0
         text_summary = summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `137`" in text_summary
-        assert "Newly applied in this run: `1`" in text_summary
+        assert "Newly applied in this run: `2`" in text_summary
         assert "`0138_account_deletion.sql`" in text_summary
+        assert "`0139_repair_owner_reporting_rpcs.sql`" in text_summary
 
         engine = create_async_engine(_async_dsn(database, dbname))
         try:
@@ -477,7 +494,7 @@ def test_build_atomic_migration_script_wraps_bare_and_explicit_transactions():
 
 
 async def test_atomic_commit_rollback_and_probe_reconciliation(database, tmp_path):
-    """DDL and ledger row commit atomically; failed DDL rolls back both; unrecorded 0138 reconciles."""
+    """DDL and ledger commit atomically; failed DDL rolls back; unrecorded 0138/0139 reconcile."""
     if not shutil.which("psql"):
         pytest.skip("psql is required for migration runner integration tests")
 
@@ -515,8 +532,8 @@ async def test_atomic_commit_rollback_and_probe_reconciliation(database, tmp_pat
     finally:
         _drop_scratch_db(admin_env, dbname)
 
-    # Probe reconciliation: if 0138_account_deletion.sql was already applied in DB while
-    # app_migrations.applied_migrations only recorded through 0137, runner reconciles 0138 cleanly.
+    # Probe reconciliation: if 0138/0139 were already applied in DB while
+    # app_migrations.applied_migrations only recorded through 0137, runner reconciles both.
     dbname_rec = "test_apply_mig_reconcile"
     rec_env = _create_scratch_db(admin_env, dbname_rec)
     try:
@@ -533,5 +550,6 @@ async def test_atomic_commit_rollback_and_probe_reconciliation(database, tmp_pat
         runner._record_migrations(rec_env, through_0137)
         assert runner.run_migrations(rec_env, runner.MIGRATIONS_DIR, target_label="reconcile-test") == 0
         assert "0138_account_deletion.sql" in runner._fetch_recorded_migrations(rec_env)
+        assert "0139_repair_owner_reporting_rpcs.sql" in runner._fetch_recorded_migrations(rec_env)
     finally:
         _drop_scratch_db(admin_env, dbname_rec)

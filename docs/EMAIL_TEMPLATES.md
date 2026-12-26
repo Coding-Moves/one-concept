@@ -30,7 +30,7 @@ stores their reviewed source; it does not synchronize production settings.
 | Reset password | `Reset your password — One Concept` | [reset-password.html](../backend/email-templates/reset-password.html) |
 | Password changed (Security) | `Your password was changed — One Concept` | [password-changed.html](../backend/email-templates/password-changed.html) |
 
-The [One Focus master asset](../brand/one-concept/one-focus-master.svg) is
+The [Open Book master asset](../brand/one-concept/open-book-master.svg) is
 exported to the public `/one-concept-icon.png` image used by these templates.
 Each HTML template loads that image from the public review site while retaining
 a text wordmark when an email client blocks images. Deploy the review site

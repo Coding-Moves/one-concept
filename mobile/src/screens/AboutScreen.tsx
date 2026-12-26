@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { useMemo } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { API_BASE_URL } from '../api/client';
@@ -69,9 +69,7 @@ export function AboutScreen() {
       />
 
       <View style={styles.hero}>
-        <View style={styles.badge}>
-          <Ionicons name="bulb" size={scaleIcon(30)} color={colors.primary} />
-        </View>
+        <Image source={require('../../assets/icon.png')} style={styles.badge} accessibilityIgnoresInvertColors />
         <Text style={styles.appName}>{Constants.expoConfig?.name ?? 'One Concept'}</Text>
         <Text style={styles.version}>Version {version}</Text>
       </View>
@@ -163,9 +161,6 @@ const createStyles = (colors: ThemeColors) =>
       width: 64,
       height: 64,
       borderRadius: radius.lg,
-      backgroundColor: colors.categoryChip,
-      alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: spacing.sm,
     },
     appName: { ...typography.title, fontSize: scaleFont(26), color: colors.text },

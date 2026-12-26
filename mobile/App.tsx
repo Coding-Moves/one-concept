@@ -11,12 +11,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SpaceGrotesk_700Bold, useFonts } from '@expo-google-fonts/space-grotesk';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
+import { ComponentProps, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AchievementCelebration } from './src/components/AchievementCelebration';
 import { AppRecoveryBoundary } from './src/components/AppRecoveryBoundary';
 import { ConfigurationState } from './src/components/ConfigurationState';
+import { LaunchAnimation } from './src/components/LaunchAnimation';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { SyncStatusBanner } from './src/components/SyncStatusBanner';
 import { StagingBanner } from './src/components/StagingBanner';
@@ -95,7 +96,7 @@ function tabIcon(focusedName: IoniconName, name: IoniconName) {
   );
 }
 
-function ThemedApp() {
+function ThemedApp({ launching }: { launching: boolean }) {
   const { colors, mode } = useTheme();
   const { loading, session } = useAuth();
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
@@ -129,7 +130,7 @@ function ThemedApp() {
         <StagingBanner />
         {!online && <OfflineBanner insetTop={false} />}
         <AuthScreen />
-        <PublicProfileLink />
+        <PublicProfileLink paused={launching} />
         <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       </SafeAreaView>
     );
@@ -153,7 +154,7 @@ function ThemedApp() {
       <StagingBanner />
       {!online && <OfflineBanner insetTop={false} />}
       <SyncStatusBanner />
-      <PublicProfileLink />
+      <PublicProfileLink paused={launching} />
       <View style={{ flex: 1 }}>
         <NavigationContainer key={session.user.id} ref={navigationRef} onReady={() => setReadyAccount(session.user.id)} theme={navigationTheme}>
           <WeeklyQuizNotificationNavigator ready={readyAccount === session.user.id} onOpen={openWeeklyQuiz} />
@@ -167,8 +168,8 @@ function ThemedApp() {
         </RootStack.Navigator>
         </NavigationContainer>
       </View>
-      <AchievementCelebration paused={Boolean(whatsNew.entry)} />
-      {whatsNew.entry && (
+      <AchievementCelebration paused={launching || Boolean(whatsNew.entry)} />
+      {!launching && whatsNew.entry && (
         <WhatsNewCard entry={whatsNew.entry} onDismiss={whatsNew.dismiss} />
       )}
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
@@ -229,39 +230,43 @@ export default function App() {
   // otherwise never be undone).
   const ready = fontsLoaded || !!fontError;
 
-  // Hide the native splash once the first frame has actually laid out, so it
-  // hands straight over to real UI with no blank frame. Guard with a ref so
-  // later layout passes (rotation, keyboard) don't call hideAsync again.
-  const splashHidden = useRef(false);
-  const onLayoutRootView = useCallback(() => {
-    if (splashHidden.current) return;
-    splashHidden.current = true;
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+  // LaunchAnimation hides the native splash once its own copy of the logo is
+  // on screen, so there is no blank frame. It plays once per cold start.
+  const [launching, setLaunching] = useState(true);
+  const endLaunch = useCallback(() => setLaunching(false), []);
 
   // The native splash stays up (preventAutoHideAsync above) until we're ready —
   // titles never flash in the fallback font, and there's no blank flash.
   if (!ready) return null;
 
   return (
-    <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
-      <AppRecoveryBoundary>
-        <SafeAreaProvider>
-          <ThemeProvider>
-            {!isApiConfigured() || !isSupabaseConfigured ? <ConfigurationState /> : (
-              <ConnectivityProvider>
-                <AuthProvider>
-                  <ProgressProvider>
-                    <AchievementsProvider>
-                      <ThemedApp />
-                    </AchievementsProvider>
-                  </ProgressProvider>
-                </AuthProvider>
-              </ConnectivityProvider>
-            )}
-          </ThemeProvider>
-        </SafeAreaProvider>
-      </AppRecoveryBoundary>
+    <View style={{ flex: 1 }}>
+      <View
+        testID="app-content"
+        style={{ flex: 1, pointerEvents: launching ? 'none' : 'auto' }}
+        accessibilityElementsHidden={launching}
+        importantForAccessibility={launching ? 'no-hide-descendants' : 'auto'}
+        aria-hidden={launching || undefined}
+      >
+        <AppRecoveryBoundary>
+          <SafeAreaProvider>
+            <ThemeProvider>
+              {!isApiConfigured() || !isSupabaseConfigured ? <ConfigurationState /> : (
+                <ConnectivityProvider>
+                  <AuthProvider>
+                    <ProgressProvider>
+                      <AchievementsProvider>
+                        <ThemedApp launching={launching} />
+                      </AchievementsProvider>
+                    </ProgressProvider>
+                  </AuthProvider>
+                </ConnectivityProvider>
+              )}
+            </ThemeProvider>
+          </SafeAreaProvider>
+        </AppRecoveryBoundary>
+      </View>
+      {launching && <LaunchAnimation onDone={endLaunch} />}
     </View>
   );
 }

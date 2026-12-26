@@ -47,6 +47,10 @@ export interface ThemeColors {
   streakAccentSurface: string;
 }
 
+/** Logo field colour, the same in light and dark mode. Keep in step with the
+ *  splash and adaptive-icon colours in app.config.js. */
+export const brand = { background: '#3730A3' } as const;
+
 export const lightColors: ThemeColors = {
   background: '#F4F5FB',
   surface: '#FFFFFF',

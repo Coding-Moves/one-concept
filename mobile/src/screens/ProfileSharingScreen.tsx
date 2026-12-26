@@ -6,14 +6,29 @@ import { ProfilePublishReviewSheet, PublicProfileFields } from '../components/Pr
 import { ShareProfileSheet } from '../components/ShareProfileSheet';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SettingRow } from '../components/SettingRow';
+import { SkeletonBlock } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import { useOnline } from '../context/ConnectivityContext';
 import { useTheme } from '../context/ThemeContext';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { ApiError, apiRequest } from '../api/client';
-import { getPublicProfile, getSharing, PublicProfile, publicProfileUrl, putSharing, SharingSettings } from '../services/profileSharing';
+import { animateLayout } from '../services/feedback';
+import {
+  getCachedSharing,
+  getPublicProfile,
+  getSharing,
+  getSharingCacheEpoch,
+  PublicProfile,
+  publicProfileUrl,
+  putSharing,
+  setCachedSharing,
+  SharingAward,
+  SharingSettings,
+} from '../services/profileSharing';
+import { radius } from '../theme';
 
-type Award = { code: string; name: string; description: string; earned_on: string | null };
+type Award = SharingAward;
 
 function reviewFields(settings: SharingSettings | null): PublicProfileFields {
   return {
@@ -34,14 +49,18 @@ export function ProfileSharingScreen() {
   const userId = session!.user.id;
   const { colors } = useTheme();
   const online = useOnline();
-  const [saved, setSaved] = useState<SharingSettings | null>(null);
-  const [draft, setDraft] = useState<SharingSettings | null>(null);
-  const [awards, setAwards] = useState<Award[]>([]);
-  const [busy, setBusy] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const initialCache = getCachedSharing(userId);
+  const [saved, setSaved] = useState<SharingSettings | null>(() => initialCache?.settings ?? null);
+  const [draft, setDraft] = useState<SharingSettings | null>(() => initialCache?.settings ?? null);
+  const [awards, setAwards] = useState<Award[]>(() => initialCache?.awards ?? []);
+  const [busy, setBusy] = useState(() => !initialCache);
   const [message, setMessage] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [confirmingTurnOff, setConfirmingTurnOff] = useState(false);
-  const [moreChoicesOpen, setMoreChoicesOpen] = useState(false);
+  const [moreChoicesOpen, setMoreChoicesOpen] = useState(() =>
+    Boolean(initialCache && (initialCache.settings.show_streak || initialCache.settings.show_learning || initialCache.settings.achievement_codes.length))
+  );
   const [preview, setPreview] = useState<{ url: string; profile: PublicProfile } | null>(null);
   const active = useRef(true);
   const owner = useRef(userId);
@@ -50,45 +69,56 @@ export function ProfileSharingScreen() {
   const pending = useRef(false);
   const presentation = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (pending.current) return;
     const currentOperation = ++operation.current;
+    const cacheEpoch = getSharingCacheEpoch();
     pending.current = true;
-    setBusy(true);
+    if (!background) setBusy(true);
     setMessage('');
     setPreview(null);
     try {
-      const settings = await getSharing(userId);
-      if (!active.current || owner.current !== userId || operation.current !== currentOperation) return;
-      // Awards are loaded only to offer earned achievements as a safe allowlist.
-      const earned = await apiRequest<{ items: Award[] }>('/v1/me/achievements', { expectedUserId: userId });
+      // Fetch sharing choices and earned awards concurrently to eliminate
+      // sequential round-trip lag when opening the screen.
+      const [settings, earned] = await Promise.all([
+        getSharing(userId),
+        apiRequest<{ items: Award[] }>('/v1/me/achievements', { expectedUserId: userId }),
+      ]);
       if (active.current && owner.current === userId && operation.current === currentOperation) {
+        const earnedAwards = earned.items.filter(award => award.earned_on);
+        setCachedSharing(userId, { settings, awards: earnedAwards }, cacheEpoch);
+        animateLayout(reducedMotion);
         setSaved(settings);
         setDraft(settings);
-        setMoreChoicesOpen(Boolean(settings.show_streak || settings.show_learning || settings.achievement_codes.length));
-        setAwards(earned.items.filter(award => award.earned_on));
+        setMoreChoicesOpen(current => current || Boolean(settings.show_streak || settings.show_learning || settings.achievement_codes.length));
+        setAwards(earnedAwards);
       }
     } catch {
-      if (active.current && owner.current === userId && operation.current === currentOperation) setMessage('We could not load your sharing choices. Check your connection and try again.');
+      if (active.current && owner.current === userId && operation.current === currentOperation) {
+        animateLayout(reducedMotion);
+        setMessage('We could not load your sharing choices. Check your connection and try again.');
+      }
     } finally {
       if (operation.current === currentOperation && owner.current === userId) {
         pending.current = false;
         if (active.current) setBusy(false);
       }
     }
-  }, [userId]);
+  }, [reducedMotion, userId]);
 
   useEffect(() => {
     active.current = true;
     operation.current += 1;
     pending.current = false;
-    setSaved(null);
-    setDraft(null);
-    setAwards([]);
+    const cached = getCachedSharing(userId);
+    setSaved(cached?.settings ?? null);
+    setDraft(cached?.settings ?? null);
+    setAwards(cached?.awards ?? []);
+    setMoreChoicesOpen(Boolean(cached && (cached.settings.show_streak || cached.settings.show_learning || cached.settings.achievement_codes.length)));
     setPreview(null);
-    void load();
+    void load(Boolean(cached));
     return () => { active.current = false; operation.current += 1; };
-  }, [load]);
+  }, [load, userId]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', () => {
       presentation.current += 1;
@@ -100,12 +130,15 @@ export function ProfileSharingScreen() {
   const persist = async (enabled: boolean) => {
     if (!draft || pending.current || !online) return;
     const currentOperation = ++operation.current;
+    const cacheEpoch = getSharingCacheEpoch();
     pending.current = true;
     setBusy(true);
     setMessage('');
     try {
       const result = await putSharing(userId, { ...(enabled ? draft : saved ?? draft), enabled });
       if (active.current && owner.current === userId && operation.current === currentOperation) {
+        setCachedSharing(userId, { settings: result, awards }, cacheEpoch);
+        animateLayout(reducedMotion);
         setSaved(result);
         setDraft(result);
         setReviewing(false);
@@ -114,6 +147,7 @@ export function ProfileSharingScreen() {
       }
     } catch (error) {
       if (active.current && owner.current === userId && operation.current === currentOperation) {
+        animateLayout(reducedMotion);
         setReviewing(false);
         setMessage(error instanceof ApiError && error.status === 409
           ? 'Sharing changed on another device. Nothing was published. Discard your edits and reload the current choices before trying again.'
@@ -163,12 +197,14 @@ export function ProfileSharingScreen() {
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const updateDraft = (change: Partial<SharingSettings>) => {
+    animateLayout(reducedMotion);
     setPreview(null);
     setMessage('');
     setDraft(current => current ? { ...current, ...change } : current);
   };
   const discardDraft = () => {
     if (saved) {
+      animateLayout(reducedMotion);
       setDraft(saved);
       setMessage('Unpublished changes discarded.');
     }
@@ -229,7 +265,7 @@ export function ProfileSharingScreen() {
         <SettingRow icon="person-outline" tone="primary" title="Display name" subtitle="Your profile name" value={settings.show_name} onValueChange={value => updateDraft({ show_name: value })} accessibilityLabel="Share display name" accessibilityHint="Includes or hides your display name on your public profile." disabled={busy} />
         <SettingRow icon="image-outline" tone="primary" title="Profile avatar" subtitle="Your chosen picture" value={settings.show_avatar} onValueChange={value => updateDraft({ show_avatar: value })} accessibilityLabel="Share profile avatar" accessibilityHint="Includes or hides your avatar on your public profile." disabled={busy} />
         <SettingRow icon="document-text-outline" tone="primary" title="Short bio" subtitle={progress.bio ? 'Your short introduction' : 'Add a bio in Edit profile first'} value={settings.show_bio} onValueChange={value => updateDraft({ show_bio: value })} accessibilityLabel="Share short bio" accessibilityHint="Includes or hides your short bio on your public profile." disabled={busy || (!progress.bio && !settings.show_bio)} />
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreChoicesOpen }} onPress={() => setMoreChoicesOpen(value => !value)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.surface }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreChoicesOpen }} onPress={() => { animateLayout(reducedMotion); setMoreChoicesOpen(value => !value); }} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.surface }}>
           <Text style={{ color: colors.text, fontWeight: '700', flex: 1, paddingRight: 12 }}>Learning highlights {extraCount ? `· ${extraCount} selected` : ''}</Text>
           <Text style={{ color: colors.primary, minWidth: 36, textAlign: 'right' }}>{moreChoicesOpen ? 'Hide' : 'Show'}</Text>
         </Pressable>
@@ -239,7 +275,14 @@ export function ProfileSharingScreen() {
           <SettingRow icon="ribbon-outline" tone="achievement" title="Earned achievements" subtitle={awards.length ? 'Choose which awards appear' : 'No earned awards yet'} value={visibleAwardCodes.length > 0} onValueChange={value => updateDraft({ achievement_codes: value ? awards.map(award => award.code) : [] })} accessibilityLabel="Share earned achievements" accessibilityHint="Includes or hides your earned achievements on your public profile." disabled={busy || awards.length === 0} />
           {visibleAwardCodes.length > 0 && awards.map(award => <SettingRow key={award.code} icon="medal-outline" tone="achievement" title={award.name} subtitle="Show this earned award" value={visibleAwardCodes.includes(award.code)} onValueChange={value => updateDraft({ achievement_codes: value ? [...visibleAwardCodes, award.code] : visibleAwardCodes.filter(code => code !== award.code) })} accessibilityLabel={`Share ${award.name}`} accessibilityHint="Includes or hides this achievement from your public profile." disabled={busy} />)}
         </>}
-      </> : null}
+      </> : busy ? (
+        <View style={{ gap: 14 }}>
+          <SkeletonBlock style={{ height: 76, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ height: 76, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ height: 76, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ height: 52, borderRadius: radius.lg }} />
+        </View>
+      ) : null}
       {!online && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Connect to the internet to publish or update your public profile.</Text>}
       {dirty ? <View style={{ gap: 10 }}>
         {action('Review changes', () => setReviewing(true), true)}
@@ -250,8 +293,8 @@ export function ProfileSharingScreen() {
           <Text style={{ color: colors.text, fontWeight: '700' }}>Turn off public profile?</Text>
           <Text style={{ color: colors.textSecondary }}>Your public link will stop working. Your private learning data stays in your account.</Text>
           {action('Confirm turn off sharing', () => void persist(false))}
-          {action('Keep sharing', () => setConfirmingTurnOff(false))}
-        </View> : action('Turn off sharing', () => setConfirmingTurnOff(true))}
+          {action('Keep sharing', () => { animateLayout(reducedMotion); setConfirmingTurnOff(false); })}
+        </View> : action('Turn off sharing', () => { animateLayout(reducedMotion); setConfirmingTurnOff(true); })}
       </View> : <View style={{ gap: 10 }}>
         {action('Preview before publishing', () => setReviewing(true), true)}
       </View>}

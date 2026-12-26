@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiConfigurationError, ApiError } from '../api/client';
 import { ProfileAvatar, AVATAR_PRESETS, AvatarPreset } from '../components/ProfileAvatar';
@@ -10,6 +10,8 @@ import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import { useTheme } from '../context/ThemeContext';
 import { useOnline } from '../context/ConnectivityContext';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { animateLayout, triggerToggleFeedback } from '../services/feedback';
 import { beginProfilePhotoPick, claimProfilePhotoPick } from '../services/profilePhotoPicker';
 import { prepareProfilePhoto, ProfilePhotoPreparationError } from '../services/profilePhotoPreparation';
 import { normalizeProfileName } from '../services/profileName';
@@ -38,6 +40,7 @@ export function EditProfileScreen() {
   const { progress, updateProfile, uploadAvatar, removeAvatar } = useProgress();
   const { colors } = useTheme();
   const online = useOnline();
+  const reducedMotion = useReducedMotion();
   const [name, setName] = useState(progress.displayName ?? '');
   const [bio, setBio] = useState(progress.bio ?? '');
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -47,6 +50,9 @@ export function EditProfileScreen() {
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [keyboardInset, setKeyboardInset] = useState(0);
   const [message, setMessage] = useState('');
+  const avatarScale = useRef(new Animated.Value(1)).current;
+  const nameDirty = useRef(false);
+  const bioDirty = useRef(false);
   const busy = useRef(false);
   const active = useRef(true);
   const currentUserId = useRef(userId);
@@ -57,6 +63,25 @@ export function EditProfileScreen() {
   const nameFieldY = useRef(0);
   const bioFieldY = useRef(0);
   currentUserId.current = userId;
+
+  const pulseAvatar = () => {
+    if (reducedMotion) return;
+    avatarScale.setValue(0.9);
+    Animated.spring(avatarScale, {
+      toValue: 1,
+      friction: 5,
+      tension: 260,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  useEffect(() => {
+    if (!nameDirty.current && progress.displayName != null) setName(progress.displayName);
+  }, [progress.displayName]);
+
+  useEffect(() => {
+    if (!bioDirty.current && progress.bio != null) setBio(progress.bio);
+  }, [progress.bio]);
 
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => {
@@ -97,23 +122,33 @@ export function EditProfileScreen() {
       const owned = await claimProfilePhotoPick(userId);
       if (!current || !active.current || !owned || currentUserId.current !== userId) return;
       if ('canceled' in result && !result.canceled && result.assets[0]) {
+        animateLayout(reducedMotion);
         setPhoto(result.assets[0]);
         setPhotoError('');
         setPhotoSuccess('');
-      } else if ('code' in result) setPhotoError('Could not open that photo. Please try again.');
-    }).catch(() => { if (current && active.current) setPhotoError('Could not recover that photo. Please choose it again.'); });
+      } else if ('code' in result) {
+        animateLayout(reducedMotion);
+        setPhotoError('Could not open that photo. Please try again.');
+      }
+    }).catch(() => { if (current && active.current) { animateLayout(reducedMotion); setPhotoError('Could not recover that photo. Please choose it again.'); } });
     return () => { current = false; };
-  }, [userId]);
+  }, [reducedMotion, userId]);
 
   const run = async (work: () => Promise<void>, success: string): Promise<boolean> => {
     if (busy.current) return false;
     busy.current = true; setSaving(true); setMessage('');
     try {
       await work();
-      if (active.current) setMessage(success);
+      if (active.current) {
+        animateLayout(reducedMotion);
+        setMessage(success);
+      }
       return true;
     } catch {
-      if (active.current) setMessage('Could not save your profile. Check your connection and try again.');
+      if (active.current) {
+        animateLayout(reducedMotion);
+        setMessage('Could not save your profile. Check your connection and try again.');
+      }
       return false;
     } finally {
       busy.current = false;
@@ -125,7 +160,10 @@ export function EditProfileScreen() {
     const normalizedBio = bio.trim().replace(/\s+/g, ' ');
     if (normalizedBio.length > 160) throw new Error('bio too long');
     await updateProfile({ displayName, bio: normalizedBio });
+    nameDirty.current = false;
+    bioDirty.current = false;
     setName(displayName); setBio(normalizedBio);
+    triggerToggleFeedback(reducedMotion);
   }, 'Profile saved.');
 
   const pick = async (camera: boolean) => {
@@ -146,13 +184,14 @@ export function EditProfileScreen() {
       const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       const owned = await claimProfilePhotoPick(userId);
       if (!owned || !active.current || currentUserId.current !== userId || result.canceled || !result.assets[0]) return;
+      animateLayout(reducedMotion);
       setPhoto(result.assets[0]);
       setPhotoError('');
       setPhotoSuccess('');
       setMessage('');
     } catch {
       await claimProfilePhotoPick(userId).catch(() => {});
-      if (active.current) { setPhotoSuccess(''); setPhotoError('Could not open that photo. Please try again.'); }
+      if (active.current) { animateLayout(reducedMotion); setPhotoSuccess(''); setPhotoError('Could not open that photo. Please try again.'); }
     }
   };
 
@@ -161,9 +200,18 @@ export function EditProfileScreen() {
     busy.current = true; setSaving(true); setSavingPhoto(true); setPhotoError(''); setPhotoSuccess(''); setMessage('');
     try {
       await uploadAvatar(await prepareProfilePhoto(photo));
-      if (active.current) { setPhoto(null); setPhotoSuccess('Profile photo saved.'); }
+      if (active.current) {
+        animateLayout(reducedMotion);
+        setPhoto(null);
+        setPhotoSuccess('Profile photo saved.');
+        pulseAvatar();
+        triggerToggleFeedback(reducedMotion);
+      }
     } catch (error) {
-      if (active.current) setPhotoError(photoSaveError(error));
+      if (active.current) {
+        animateLayout(reducedMotion);
+        setPhotoError(photoSaveError(error));
+      }
     } finally {
       busy.current = false;
       if (active.current) { setSaving(false); setSavingPhoto(false); }
@@ -171,13 +219,20 @@ export function EditProfileScreen() {
   };
 
   const choosePreset = async (id: AvatarPreset) => {
+    triggerToggleFeedback(reducedMotion);
     if (await run(() => updateProfile({ avatarPreset: id }), '') && active.current) {
-      setPhoto(null); setPhotoSuccess('Avatar saved.');
+      animateLayout(reducedMotion);
+      setPhoto(null);
+      setPhotoSuccess('Avatar saved.');
+      pulseAvatar();
     }
   };
   const remove = async () => {
     if (await run(removeAvatar, '') && active.current) {
-      setPhoto(null); setPhotoSuccess('Profile photo removed.');
+      animateLayout(reducedMotion);
+      setPhoto(null);
+      setPhotoSuccess('Profile photo removed.');
+      pulseAvatar();
     }
   };
 
@@ -206,7 +261,11 @@ export function EditProfileScreen() {
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigation.goBack()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>← Back</Text></Pressable>
     <ScreenHeader title="Edit profile" subtitle="Your sign-in email stays private. Choose what feels like you." />
     <View style={{ alignItems: 'center', gap: 10 }}>
-      {!photo ? <ProfileAvatar avatarRef={progress.avatarRef} avatarUrl={progress.avatarUrl} size={104} /> : null}
+      {!photo ? (
+        <Animated.View style={{ transform: [{ scale: avatarScale }] }}>
+          <ProfileAvatar avatarRef={progress.avatarRef} avatarUrl={progress.avatarUrl} size={104} />
+        </Animated.View>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
         <Pressable accessibilityRole="button" onPress={() => void pick(false)} disabled={saving} style={{ padding: 12, borderRadius: 14, backgroundColor: colors.primary, opacity: saving ? 0.5 : 1 }}><Text style={{ color: colors.onPrimary, fontWeight: '700' }}>Choose photo</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={() => void pick(true)} disabled={saving} style={{ padding: 12, borderRadius: 14, backgroundColor: colors.surface, opacity: saving ? 0.5 : 1 }}><Text style={{ color: colors.primary, fontWeight: '700' }}>Take photo</Text></Pressable>
@@ -222,16 +281,39 @@ export function EditProfileScreen() {
         <Text style={{ color: colors.onPrimary, textAlign: 'center', fontWeight: '700' }}>{savingPhoto ? 'Saving photo…' : 'Save photo'}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" disabled={saving} onPress={() => void pick(false)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>Choose another photo</Text></Pressable>
-      <Pressable accessibilityRole="button" disabled={saving} onPress={() => { setPhoto(null); setPhotoError(''); }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>Cancel photo change</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving} onPress={() => { animateLayout(reducedMotion); setPhoto(null); setPhotoError(''); }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>Cancel photo change</Text></Pressable>
       {savingPhoto ? <ActivityIndicator color={colors.primary} accessibilityLabel="Saving photo" /> : null}
       {photoError ? <Text accessibilityLiveRegion="polite" style={{ color: colors.danger, textAlign: 'center' }}>{photoError}</Text> : null}
     </View> : photoError ? <Text accessibilityLiveRegion="polite" style={{ color: colors.danger, textAlign: 'center' }}>{photoError}</Text> : null}
     <Text style={{ color: colors.text, fontWeight: '700' }}>Or choose an avatar</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{AVATAR_PRESETS.map(([id]) => <Pressable key={id} accessibilityRole="button" accessibilityLabel={`Use ${id} avatar`} disabled={saving} onPress={() => void choosePreset(id as AvatarPreset)}><ProfileAvatar avatarRef={`preset:${id}`} size={54} /></Pressable>)}</View>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+      {AVATAR_PRESETS.map(([id]) => {
+        const selected = !photo && progress.avatarRef === `preset:${id}`;
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityLabel={`Use ${id} avatar`}
+            accessibilityState={{ selected }}
+            disabled={saving}
+            onPress={() => void choosePreset(id as AvatarPreset)}
+            style={({ pressed }) => ({
+              padding: 3,
+              borderRadius: 32,
+              borderWidth: 2,
+              borderColor: selected ? colors.primary : 'transparent',
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <ProfileAvatar avatarRef={`preset:${id}`} size={54} />
+          </Pressable>
+        );
+      })}
+    </View>
     <Text style={{ color: colors.text }}>Preferred name</Text>
-    <TextInput accessibilityLabel="Preferred name" value={name} onChangeText={setName} onLayout={event => { nameFieldY.current = event.nativeEvent.layout.y; }} onFocus={() => focusField(nameFieldY.current)} onBlur={() => { focusedFieldY.current = null; }} editable={!saving} autoCapitalize="words" style={{ color: colors.text, backgroundColor: colors.surface, borderRadius: 16, padding: 16, fontSize: 18, minHeight: 52 }} />
+    <TextInput accessibilityLabel="Preferred name" value={name} onChangeText={value => { nameDirty.current = true; setName(value); }} onLayout={event => { nameFieldY.current = event.nativeEvent.layout.y; }} onFocus={() => focusField(nameFieldY.current)} onBlur={() => { focusedFieldY.current = null; }} editable={!saving} autoCapitalize="words" style={{ color: colors.text, backgroundColor: colors.surface, borderRadius: 16, padding: 16, fontSize: 18, minHeight: 52 }} />
     <Text style={{ color: colors.text }}>Short bio <Text style={{ color: colors.textMuted }}>({bio.length}/160)</Text></Text>
-    <TextInput accessibilityLabel="Short bio" value={bio} onChangeText={setBio} onLayout={event => { bioFieldY.current = event.nativeEvent.layout.y; }} onFocus={() => focusField(bioFieldY.current)} onBlur={() => { focusedFieldY.current = null; }} editable={!saving} maxLength={160} multiline style={{ color: colors.text, backgroundColor: colors.surface, borderRadius: 16, padding: 16, minHeight: 84, textAlignVertical: 'top' }} placeholder="What are you learning?" placeholderTextColor={colors.textMuted} />
+    <TextInput accessibilityLabel="Short bio" value={bio} onChangeText={value => { bioDirty.current = true; setBio(value); }} onLayout={event => { bioFieldY.current = event.nativeEvent.layout.y; }} onFocus={() => focusField(bioFieldY.current)} onBlur={() => { focusedFieldY.current = null; }} editable={!saving} maxLength={160} multiline style={{ color: colors.text, backgroundColor: colors.surface, borderRadius: 16, padding: 16, minHeight: 84, textAlignVertical: 'top' }} placeholder="What are you learning?" placeholderTextColor={colors.textMuted} />
     {!online && <Text style={{ color: colors.textMuted }}>Connect to save your profile.</Text>}
     <Pressable accessibilityRole="button" disabled={saving || !online} onPress={save} style={{ minHeight: 52, justifyContent: 'center', borderRadius: 16, backgroundColor: colors.primary, opacity: saving || !online ? 0.55 : 1 }}><Text style={{ color: colors.onPrimary, textAlign: 'center', fontWeight: '700' }}>{saving ? 'Saving…' : 'Save profile'}</Text></Pressable>
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{message}</Text> : null}

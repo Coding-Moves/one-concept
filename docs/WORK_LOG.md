@@ -7,6 +7,13 @@ claims as completed work.
 
 ## Current status
 
+### Staging migration baseline recovery — 2026-12-26
+
+- [PR #575](https://github.com/Coding-Moves/one-concept/pull/575) merged into `develop` at `7f4baee`. Its first automatic staging run ([51954795542](https://github.com/Coding-Moves/one-concept/actions/runs/51954795542)) stopped before applying SQL because the unified runner required the verified `0130` baseline. The staging project follows the documented `0049` baseline and already has reviewed probes through `0130` in `apply_staging_migrations.py`.
+- Fix branch `codex/fix-staging-baseline-bootstrap` targets `develop`. The unified runner now combines the existing `0050–0130` probes with its `0131–0138` probes, bootstraps the ledger only for a contiguous verified state, and retains the production `0130` baseline guard. The failed run applied no repository migrations; it may have initialized the private tracking table before the baseline check stopped.
+- Added a PostgreSQL 16 integration regression for a staging database starting at `0049`, covering dry-run, migration through `0138`, schema verification, and an idempotent rerun. Passed: focused staging integration test (1/1), `ruff check --select F,E9`, Python compilation, migration-contract validation, and `git diff --check`. Live staging remains unverified until the fix is merged and the next protected run succeeds.
+- Release [PR #576](https://github.com/Coding-Moves/one-concept/pull/576) remains draft until the staging migration and schema verification succeed after this fix.
+
 ### Automated staging and production database migrations — 2026-12-26
 
 - Scope: automate database migration validation on pull requests (`develop` and `main`) and idempotent migration execution for staging (`zhrulokgngjceqgjkcmw`) and production (`egdszjoesxlccauahmsx`) in GitHub Actions without exposing database credentials to PR workflows or bypassing existing GitHub Environment protections.
@@ -20,8 +27,8 @@ claims as completed work.
   - `python3 backend/tools/apply_migrations.py --validate-pr --base-ref github/main` (`138` migrations, `1 new vs github/main`: `0138_account_deletion.sql`) and `--base-ref github/develop` (`0 new`) passed.
   - Real PostgreSQL 16 integration & unit suite (`test_apply_migrations.py`, `test_schema_contract.py`, `test_schema_check.py`, `test_apply_production_cutover.py`, `test_staging_migrations.py`) passed with zero failures and zero skips.
   - Workflow YAML parsing, markdown relative link checks, and `git diff --check github/develop..HEAD` passed.
-  - Unverified locally (runs on GitHub Actions after merge): live `supabase-staging` run on `develop` (`zhrulokgngjceqgjkcmw`) and live `production-schema` run on `main` (`egdszjoesxlccauahmsx`). Note: both GitHub Environments retain `required_reviewers`, so GitHub prompts for one-click approval before executing DB writes.
-  - Handoff: [PR #575](https://github.com/Coding-Moves/one-concept/pull/575) targets `develop`. Merging into `develop` automatically triggers `migrate-staging` on staging; opening and merging the subsequent `develop` → `main` `v1.11.0` release PR automatically validates and applies `0138_account_deletion.sql` to production.
+  - First live staging run after merge failed at the `0130` baseline guard before applying a repository migration; the `app.workers.schema_check` step was skipped. Production has not been run by this workflow yet. The recovery is tracked above.
+  - Handoff: [PR #575](https://github.com/Coding-Moves/one-concept/pull/575) merged into `develop`; its migration runner regression is handled by the staging baseline recovery PR. Release [PR #576](https://github.com/Coding-Moves/one-concept/pull/576) remains draft until staging passes.
 
 ### v1.11.0 pre-release preparation — 2026-12-26
 

@@ -54,6 +54,7 @@ export function ProfileSharingScreen() {
   const [saved, setSaved] = useState<SharingSettings | null>(() => initialCache?.settings ?? null);
   const [draft, setDraft] = useState<SharingSettings | null>(() => initialCache?.settings ?? null);
   const [awards, setAwards] = useState<Award[]>(() => initialCache?.awards ?? []);
+  const [awardsFailed, setAwardsFailed] = useState(false);
   const [busy, setBusy] = useState(() => !initialCache);
   const [message, setMessage] = useState('');
   const [reviewing, setReviewing] = useState(false);
@@ -68,38 +69,60 @@ export function ProfileSharingScreen() {
   const operation = useRef(0);
   const pending = useRef(false);
   const presentation = useRef(0);
+  const awardsRef = useRef(awards);
+  awardsRef.current = awards;
+  const dirtyRef = useRef(false);
+  dirtyRef.current = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const load = useCallback(async (background = false) => {
     if (pending.current) return;
     const currentOperation = ++operation.current;
     const cacheEpoch = getSharingCacheEpoch();
-    pending.current = true;
-    if (!background) setBusy(true);
-    setMessage('');
-    setPreview(null);
+    if (!background) {
+      pending.current = true;
+      setBusy(true);
+      setMessage('');
+      setPreview(null);
+    }
     try {
       // Fetch sharing choices and earned awards concurrently to eliminate
-      // sequential round-trip lag when opening the screen.
-      const [settings, earned] = await Promise.all([
+      // sequential round-trip lag, without letting an awards failure hide
+      // sharing controls (including turning off an active public profile).
+      const [settingsResult, awardsResult] = await Promise.allSettled([
         getSharing(userId),
         apiRequest<{ items: Award[] }>('/v1/me/achievements', { expectedUserId: userId }),
       ]);
-      if (active.current && owner.current === userId && operation.current === currentOperation) {
-        const earnedAwards = earned.items.filter(award => award.earned_on);
-        setCachedSharing(userId, { settings, awards: earnedAwards }, cacheEpoch);
-        animateLayout(reducedMotion);
-        setSaved(settings);
-        setDraft(settings);
-        setMoreChoicesOpen(current => current || Boolean(settings.show_streak || settings.show_learning || settings.achievement_codes.length));
-        setAwards(earnedAwards);
+      if (!active.current || owner.current !== userId || operation.current !== currentOperation) return;
+      if (settingsResult.status === 'rejected') {
+        if (!background) {
+          animateLayout(reducedMotion);
+          setMessage('We could not load your sharing choices. Check your connection and try again.');
+        }
+        return;
       }
-    } catch {
-      if (active.current && owner.current === userId && operation.current === currentOperation) {
-        animateLayout(reducedMotion);
-        setMessage('We could not load your sharing choices. Check your connection and try again.');
+      const settings = settingsResult.value;
+      const awardsLoaded = awardsResult.status === 'fulfilled';
+      const earnedAwards = awardsLoaded
+        ? awardsResult.value.items.filter(award => award.earned_on)
+        : awardsRef.current;
+      setCachedSharing(userId, { settings, awards: earnedAwards }, cacheEpoch);
+      animateLayout(reducedMotion);
+      setSaved(settings);
+      if (!background || !dirtyRef.current) {
+        setDraft(settings);
+      }
+      setMoreChoicesOpen(current => current || Boolean(settings.show_streak || settings.show_learning || settings.achievement_codes.length));
+      if (awardsLoaded) {
+        setAwardsFailed(false);
+        setAwards(earnedAwards);
+      } else {
+        setAwardsFailed(true);
+        if (!background) {
+          setMessage('We could not load earned achievements right now. You can still update or turn off sharing.');
+        }
       }
     } finally {
-      if (operation.current === currentOperation && owner.current === userId) {
+      if (!background && operation.current === currentOperation && owner.current === userId) {
         pending.current = false;
         if (active.current) setBusy(false);
       }
@@ -114,6 +137,7 @@ export function ProfileSharingScreen() {
     setSaved(cached?.settings ?? null);
     setDraft(cached?.settings ?? null);
     setAwards(cached?.awards ?? []);
+    setAwardsFailed(false);
     setMoreChoicesOpen(Boolean(cached && (cached.settings.show_streak || cached.settings.show_learning || cached.settings.achievement_codes.length)));
     setPreview(null);
     void load(Boolean(cached));
@@ -165,12 +189,14 @@ export function ProfileSharingScreen() {
     if (pending.current) return;
     const opening = ++presentation.current;
     const currentOperation = ++operation.current;
+    const cacheEpoch = getSharingCacheEpoch();
     pending.current = true;
     setBusy(true);
     setMessage('');
     try {
       const current = await getSharing(userId);
       if (!active.current || owner.current !== userId || operation.current !== currentOperation) return;
+      setCachedSharing(userId, { settings: current, awards: awardsRef.current }, cacheEpoch);
       setSaved(current);
       setDraft(current);
       if (!current.enabled || !current.public_path) {
@@ -272,7 +298,7 @@ export function ProfileSharingScreen() {
         {moreChoicesOpen && <>
           <SettingRow icon="flame-outline" tone="streak" title="Learning streak" subtitle="Current and longest streak" value={settings.show_streak} onValueChange={value => updateDraft({ show_streak: value })} accessibilityLabel="Share learning streak" accessibilityHint="Includes or hides your learning streak on your public profile." disabled={busy} />
           <SettingRow icon="library-outline" tone="saved" title="Concepts learned" subtitle="Your completed concept count" value={settings.show_learning} onValueChange={value => updateDraft({ show_learning: value })} accessibilityLabel="Share concepts learned" accessibilityHint="Includes or hides your completed concept count on your public profile." disabled={busy} />
-          <SettingRow icon="ribbon-outline" tone="achievement" title="Earned achievements" subtitle={awards.length ? 'Choose which awards appear' : 'No earned awards yet'} value={visibleAwardCodes.length > 0} onValueChange={value => updateDraft({ achievement_codes: value ? awards.map(award => award.code) : [] })} accessibilityLabel="Share earned achievements" accessibilityHint="Includes or hides your earned achievements on your public profile." disabled={busy || awards.length === 0} />
+          <SettingRow icon="ribbon-outline" tone="achievement" title="Earned achievements" subtitle={awardsFailed && awards.length === 0 ? 'Earned achievements unavailable right now' : awards.length ? 'Choose which awards appear' : 'No earned awards yet'} value={visibleAwardCodes.length > 0} onValueChange={value => updateDraft({ achievement_codes: value ? awards.map(award => award.code) : [] })} accessibilityLabel="Share earned achievements" accessibilityHint="Includes or hides your earned achievements on your public profile." disabled={busy || (awards.length === 0 && visibleAwardCodes.length === 0)} />
           {visibleAwardCodes.length > 0 && awards.map(award => <SettingRow key={award.code} icon="medal-outline" tone="achievement" title={award.name} subtitle="Show this earned award" value={visibleAwardCodes.includes(award.code)} onValueChange={value => updateDraft({ achievement_codes: value ? [...visibleAwardCodes, award.code] : visibleAwardCodes.filter(code => code !== award.code) })} accessibilityLabel={`Share ${award.name}`} accessibilityHint="Includes or hides this achievement from your public profile." disabled={busy} />)}
         </>}
       </> : busy ? (

@@ -111,7 +111,7 @@ export function AboutScreen() {
         </Text>
         <Pressable
           onPress={() => openURL(CODING_MOVES_PRODUCT_URL, CODING_MOVES_PRODUCT_URL)}
-          style={({ pressed }) => [styles.productLinkRow, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.productLinkRow, pressed && { opacity: 0.72 }]}
           accessibilityRole="link"
           accessibilityLabel="Explore Coding Moves products"
           accessibilityHint="Opens codingmoves.com/product in your browser"

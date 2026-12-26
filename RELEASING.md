@@ -9,8 +9,10 @@ Production release flow. Keep it boring and repeatable.
 - `main` is production. A release is a single PR **develop → main** (no `release/*` branch).
 - After merging to `main`, dispatch the protected
   `.github/workflows/supabase-production-deploy.yml` workflow for that exact
-  commit. Mobile publication is a separate manual run of
-  `.github/workflows/release.yml` after verification.
+  commit and deploy the static review and public account site with
+  `.github/workflows/cloudflare-pages-review.yml` (`target=production`). Mobile
+  publication is a separate manual run of `.github/workflows/release.yml` after
+  verification.
 
 ## Cutting a release
 1. **Bump the version on `develop` first.** Edit `mobile/app.config.js` → `expo.version`
@@ -40,14 +42,21 @@ Production release flow. Keep it boring and repeatable.
    worker rejects unsigned calls, and checks API `/health`. Keep generation
    gates unchanged during deployment, then verify the release-specific API,
    scheduled-job, and client smoke checks. A merge alone does not deploy them.
-6. When the staging app is active, apply the reviewed staging migrations on
+6. Deploy the review and public account website from the same `main` commit by
+   running **Deploy Review Site (Cloudflare Pages)**
+   (`.github/workflows/cloudflare-pages-review.yml`) with `target=production`
+   (or `target=preview` on `develop` for pre-release route/header checks). Verify
+   the live reviewer workspace, `/about.html`, `/privacy`, `/privacy.html`,
+   `/delete-account`, and `/account` pages; see [admin/README.md](admin/README.md)
+   and [docs/REVIEW_DOMAIN_ROLLOUT.md](docs/REVIEW_DOMAIN_ROLLOUT.md).
+7. When the staging app is active, apply the reviewed staging migrations on
    `develop`, run **Deploy Supabase API and worker to staging**, and record its
    successful run ID. For a changed `runtimeVersion`, build a compatible **One
    Concept Staging** APK from the reviewed `develop` commit before Release (EAS
    Build profile `preview`) and test it beside the production app. While staging
    activation is deferred under #255, leave the staging run ID blank; Release
    skips preview without using production credentials or URLs as substitutes.
-7. Open **GitHub Actions → Release → Run workflow**, select **main**, and enter
+8. Open **GitHub Actions → Release → Run workflow**, select **main**, and enter
    the full 40-character main commit SHA in `backend_revision` and the successful
    protected production deployment Actions run ID in `production_deploy_run_id`,
    and, when staging is active, its successful deployment run ID in
@@ -59,7 +68,7 @@ Production release flow. Keep it boring and repeatable.
    Test the compatible preview build when used and confirm the effective
    production API/Auth configuration before approving that gate. A release that
    changes native runtime also needs a new production APK and phone check.
-8. After the second approval, the workflow rechecks current `main`, publishes
+9. After the second approval, the workflow rechecks current `main`, publishes
    production OTA, creates the version tag/GitHub Release, and dispatches the
    native-gated APK build. A changed native `runtimeVersion` requires a new APK;
    existing older-runtime installations cannot receive the new runtime's OTA.

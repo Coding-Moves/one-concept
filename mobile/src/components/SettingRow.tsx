@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ComponentProps, useMemo } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ComponentProps, useMemo, useRef } from 'react';
+import { ActivityIndicator, Animated, StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { triggerToggleFeedback } from '../services/feedback';
 import { radius, scaleFont, scaleIcon, spacing, ThemeColors, touchTarget } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -35,14 +37,30 @@ export function SettingRow({
 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const reducedMotion = useReducedMotion();
+  const iconScale = useRef(new Animated.Value(1)).current;
   const accent = colors[`${tone}Accent`];
   const accentSurface = colors[`${tone}AccentSurface`];
 
+  const handleToggle = (next: boolean) => {
+    triggerToggleFeedback(reducedMotion);
+    if (!reducedMotion) {
+      iconScale.setValue(0.84);
+      Animated.spring(iconScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 260,
+        useNativeDriver: true,
+      }).start();
+    }
+    onValueChange(next);
+  };
+
   return (
     <View style={[styles.row, disabled && styles.disabled]}>
-      <View style={[styles.iconTile, { backgroundColor: accentSurface }]}>
+      <Animated.View style={[styles.iconTile, { backgroundColor: accentSurface, transform: [{ scale: iconScale }] }]}>
         <Ionicons name={icon} size={scaleIcon(20)} color={accent} accessible={false} />
-      </View>
+      </Animated.View>
       <View style={styles.copy}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
@@ -56,7 +74,7 @@ export function SettingRow({
           accessibilityState={{ disabled, busy: pending, checked: value }}
           disabled={disabled}
           value={value}
-          onValueChange={onValueChange}
+          onValueChange={handleToggle}
           trackColor={{ false: colors.border, true: accent }}
           thumbColor={value ? colors.onPrimary : colors.surface}
         />

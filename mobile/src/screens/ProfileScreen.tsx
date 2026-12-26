@@ -6,7 +6,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -16,6 +18,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { API_BASE_URL } from '../api/client';
 import { AchievementPreview } from '../components/AchievementPreview';
 import { AnimatedFlame } from '../components/AnimatedFlame';
 import { Surface } from '../components/Surface';
@@ -24,6 +27,7 @@ import { SettingRow } from '../components/SettingRow';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import { useTheme } from '../context/ThemeContext';
+import { authLandingUrl } from '../services/authRedirect';
 import {
   DELETE_CONFIRMATION_WORD,
   deleteAccountErrorMessage,
@@ -218,6 +222,15 @@ export function ProfileScreen() {
 
   const canConfirmDelete = isDeleteConfirmationValid(deleteConfirmation) && !deletingAccount;
 
+  const openPrivacyPolicy = () => {
+    const url =
+      authLandingUrl('privacy', API_BASE_URL) ??
+      'https://review.oneconcept.codingmoves.com/privacy';
+    Linking.openURL(url).catch(() => {
+      Alert.alert("Couldn't open privacy policy", url);
+    });
+  };
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={refreshUI.control}>
       {refreshUI.action}
@@ -332,12 +345,18 @@ export function ProfileScreen() {
         accessibilityHint="Switches between light and dark color themes."
       />
 
-      <View style={styles.rowCard}>
-        <View style={styles.rowLeft}>
-          <View>
-            <Text style={styles.rowTitle}>Learning timezone</Text>
-            <Text style={styles.rowSubtitle}>{progress.timezone ?? 'Loading…'} · Daily lessons and reminders</Text>
-          </View>
+      <View style={styles.timezoneRow}>
+        <View style={[styles.timezoneIconTile, { backgroundColor: colors.connectionAccentSurface }]}>
+          <Ionicons name="globe-outline" size={scaleIcon(20)} color={colors.connectionAccent} accessible={false} />
+        </View>
+        <View style={styles.timezoneCopy}>
+          <Text style={styles.rowTitle}>Learning timezone</Text>
+          <Text style={styles.timezoneSubtitle}>Daily lessons and reminders</Text>
+        </View>
+        <View style={styles.timezoneBadge}>
+          <Text style={styles.timezoneValue} numberOfLines={2}>
+            {progress.timezone ?? 'Loading…'}
+          </Text>
         </View>
       </View>
 
@@ -426,13 +445,29 @@ export function ProfileScreen() {
       </Pressable>
 
       <Pressable
+        onPress={openPrivacyPolicy}
+        style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
+        accessibilityRole="link"
+        accessibilityLabel="Privacy policy"
+      >
+        <View style={styles.rowLeft}>
+          <Ionicons name="shield-checkmark-outline" size={scaleIcon(20)} color={colors.primary} />
+          <View>
+            <Text style={styles.rowTitle}>Privacy policy</Text>
+            <Text style={styles.rowSubtitle}>How One Concept handles and protects your data</Text>
+          </View>
+        </View>
+        <Ionicons name="open-outline" size={scaleIcon(18)} color={colors.textMuted} />
+      </Pressable>
+
+      <Pressable
         onPress={signOut}
         style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
         accessibilityRole="button"
       >
         <View style={styles.rowLeft}>
-          <Ionicons name="log-out-outline" size={scaleIcon(20)} color={colors.streak} />
-          <Text style={[styles.rowTitle, { color: colors.streak }]}>Sign out</Text>
+          <Ionicons name="log-out-outline" size={scaleIcon(20)} color={colors.textSecondary} />
+          <Text style={styles.rowTitle}>Sign out</Text>
         </View>
       </Pressable>
 
@@ -536,7 +571,7 @@ export function ProfileScreen() {
                   accessibilityState={{ disabled: !canConfirmDelete, busy: deletingAccount }}
                 >
                   {deletingAccount ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={colors.onDanger} />
                   ) : null}
                   <Text style={styles.modalDangerText}>
                     {deletingAccount ? 'Deleting…' : 'Delete permanently'}
@@ -648,6 +683,49 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textMuted,
       marginTop: 2,
     },
+    timezoneRow: {
+      minHeight: touchTarget + spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      ...shadows.card,
+    },
+    timezoneIconTile: {
+      width: touchTarget,
+      height: touchTarget,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    timezoneCopy: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    timezoneSubtitle: {
+      fontSize: scaleFont(12),
+      lineHeight: scaleFont(17),
+      color: colors.textSecondary,
+    },
+    timezoneBadge: {
+      maxWidth: '42%',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: spacing.xs + 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    timezoneValue: {
+      fontSize: scaleFont(12),
+      fontWeight: '700',
+      color: colors.text,
+      textAlign: 'center',
+    },
     version: {
       fontSize: scaleFont(12),
       color: colors.textMuted,
@@ -744,7 +822,7 @@ const createStyles = (colors: ThemeColors) =>
       minHeight: touchTarget,
       paddingHorizontal: spacing.md,
       borderRadius: radius.md,
-      backgroundColor: colors.danger,
+      backgroundColor: colors.dangerButton,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -753,7 +831,7 @@ const createStyles = (colors: ThemeColors) =>
     modalDangerText: {
       fontSize: scaleFont(14),
       fontWeight: '700',
-      color: '#FFFFFF',
+      color: colors.onDanger,
     },
     modalButtonDisabled: {
       opacity: 0.45,

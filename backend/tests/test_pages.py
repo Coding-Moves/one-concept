@@ -14,7 +14,10 @@ async def test_privacy_policy_is_public_and_contains_required_contact_informatio
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "Privacy Policy" in response.text
-    assert "contactmuawia@gmail.com" in response.text
+    assert "contact@codingmoves.com" in response.text
+    assert "contactmuawia@gmail.com" not in response.text
+    assert "/delete-account" in response.text
+    assert "profile photo" in response.text
     assert "Expo push token" in response.text
     assert "advertising" in response.text
     assert f'href="{ICON_URL}"' in response.text

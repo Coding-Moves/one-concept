@@ -23,7 +23,7 @@ TABLES = (
     "editorial_legacy_versions", "editorial_revision_events", "editorial_publications",
     "editorial_memberships", "editorial_account_events",
     "connection_preferences", "connections", "connection_blocks", "connection_request_events", "profile_connections",
-    "profiles", "profile_sharing", "topics", "subtopics", "concepts", "user_topics", "daily_assignments",
+    "profiles", "profile_sharing", "profile_avatar_ops", "topics", "subtopics", "concepts", "user_topics", "daily_assignments",
     "concept_interactions", "notification_preferences", "device_tokens",
     "concept_backlog", "reminder_log", "generation_daily_usage",
     "future_refill_daily_usage", "future_refill_topic_daily_usage",
@@ -133,7 +133,12 @@ async def snapshot(connection) -> dict:
             'edge_api_editorial_concept_action',
             'edge_api_editorial_revision_token',
             'edge_api_editorial_revision_action',
-            'edge_api_set_avatar','edge_api_request_retry_after')""",
+            'edge_api_set_avatar','edge_api_avatar_upload_begin',
+            'edge_api_avatar_op_end','edge_api_account_deletion_begin',
+            'edge_api_account_deletion_confirm',
+            'edge_api_request_retry_after',
+            'reject_weekly_quiz_attempt_mutation',
+            'reject_subtopic_quiz_attempt_mutation')""",
     }
     result = {}
     for kind, query in queries.items():

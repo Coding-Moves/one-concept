@@ -11,6 +11,7 @@ import {
 import { API_BASE_URL, ApiError, setConnectivity, setTokenProvider } from '../api/client';
 import { readCachedSession, supabase } from '../lib/supabase';
 import { clearAccountCaches } from '../services/accountCaches';
+import { performAccountDeletion, requestAccountDeletion } from '../services/accountDeletion';
 import { authLandingUrl } from '../services/authRedirect';
 import { restoreAuthSession } from '../services/authSession';
 import {
@@ -27,6 +28,7 @@ export interface AuthContextValue {
   signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -120,9 +122,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) await supabase.auth.signOut({ scope: 'local' });
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    await performAccountDeletion(session?.user.id, {
+      requestDeletion: requestAccountDeletion,
+      clearCaches: clearAccountCaches,
+      signOutLocal: () => supabase.auth.signOut({ scope: 'local' }),
+    });
+  }, [session?.user.id]);
+
   // Memoised so consumers only re-render when something they read actually
-  // changes. signIn/signUp/signOut are stable (useCallback), so the object is
-  // rebuilt only on a real loading or session change — not on every parent render.
+  // changes. signIn/signUp/signOut/deleteAccount are stable (useCallback), so
+  // the object is rebuilt only on a real loading or session change — not on
+  // every parent render.
   const value = useMemo<AuthContextValue>(
     () => ({
       loading,
@@ -132,8 +143,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       resetPassword,
       signOut,
+      deleteAccount,
     }),
-    [loading, session, signIn, signUp, resetPassword, signOut]
+    [loading, session, signIn, signUp, resetPassword, signOut, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

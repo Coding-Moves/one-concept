@@ -192,11 +192,13 @@ jobs:
           test -f dist/reset-password.html
           test -f dist/p.html
           test -f dist/learner-privacy.html
+          test -f dist/delete-account.html
           test -f dist/review-privacy.html
           test -f dist/review-about.html
           test ! -e dist/privacy.html
           test ! -e dist/about.html
           test ! -e dist/privacy
+          test ! -e dist/delete-account
           test ! -e dist/confirmed
           test ! -e dist/reset-password
           test ! -e dist/p

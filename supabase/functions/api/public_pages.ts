@@ -8,7 +8,7 @@ export const DEFAULT_PUBLIC_SITE = 'https://review.oneconcept.codingmoves.com';
 
 export function publicPage(path: string, method: string, requestUrl: URL, cors: Headers,
   siteOrigin: string): Response | null {
-  if (!['/confirmed', '/reset-password', '/privacy'].includes(path)) return null;
+  if (!['/confirmed', '/reset-password', '/privacy', '/delete-account'].includes(path)) return null;
   const headers = new Headers(cors);
   headers.set('cache-control', 'no-store');
   headers.set('referrer-policy', 'no-referrer');
@@ -19,8 +19,10 @@ export function publicPage(path: string, method: string, requestUrl: URL, cors: 
     return new Response(JSON.stringify({ detail: 'Method Not Allowed' }), { status: 405, headers });
   }
 
-  const target = new URL(path === '/privacy' ? '/privacy' : '/account/callback', siteOrigin);
-  if (path !== '/privacy') target.search = requestUrl.search;
+  const targetPath = path === '/privacy' || path === '/delete-account'
+    ? path : '/account/callback';
+  const target = new URL(targetPath, siteOrigin);
+  if (targetPath === '/account/callback') target.search = requestUrl.search;
   // A code-only return does not carry a fragment with Supabase's recovery type.
   // Preserve that intent when the original email targeted the reset endpoint.
   if (path === '/reset-password' && target.searchParams.has('code') &&

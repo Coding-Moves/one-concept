@@ -23,18 +23,25 @@ PRIVACY_POLICY = """<!doctype html>
 <body>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="updated">Effective: October 1, 2026</p>
+    <p class="updated">Effective: December 25, 2026</p>
     <p>One Concept is operated by Coding Moves. This policy explains the data
-       used to provide the app and how to contact us about it.</p>
+       used to provide the app, how it is protected, and how to delete your account
+       or contact us about it.</p>
 
     <h2>Information used to provide the app</h2>
     <ul>
       <li><strong>Account information:</strong> your email address and authentication
           session are handled by Supabase Auth. The app uses the verified account
           identity to keep your data separate from other users.</li>
-      <li><strong>Profile and learning information:</strong> a display name, timezone,
-          followed topics, daily assignments, completed lessons and reviews, streaks,
-          likes, saved concepts, and reminder preferences.</li>
+      <li><strong>Profile and learning information:</strong> a display name, optional
+          short bio, built-in avatar selection or optional uploaded profile photo
+          (stored in private Supabase Storage), learning timezone, followed topics,
+          daily assignments, completed lessons and reviews, achievements, quiz attempts,
+          streaks, likes, saved concepts, and reminder preferences.</li>
+      <li><strong>Optional camera and photo access:</strong> if you scan another
+          learner's profile QR code, the camera is used only on your device to read
+          the link; camera frames are not uploaded. If you choose or take a profile
+          photo, only the selected image is uploaded to private Storage.</li>
       <li><strong>Notification information:</strong> if you grant notification
           permission, the app sends an Expo push token and your device platform to
           our server so it can deliver the reminder times you choose.</li>
@@ -51,12 +58,12 @@ PRIVACY_POLICY = """<!doctype html>
 
     <h2>Optional public profile</h2>
     <p>Profile sharing is off by default. If you enable it, anyone with your link
-       or QR code can view only the display name, streaks, learned-concept count
-       and individual achievements you select. Email addresses, saved concepts,
-       account identifiers and private activity are not included. You can change
-       these choices or turn sharing off in the app. Turning it off revokes the
-       old link, including after you enable sharing again, but cannot erase
-       screenshots or copies already made by a visitor.</p>
+       or QR code can view only the display name, bio, avatar, streaks,
+       learned-concept count and individual achievements you select. Email
+       addresses, saved concepts, account identifiers and private activity are not
+       included. You can change these choices or turn sharing off in the app.
+       Turning it off revokes the old link, including after you enable sharing
+       again, but cannot erase screenshots or copies already made by a visitor.</p>
 
     <h2>Optional Connections</h2>
     <p>If you use Connections, we store requests, accepted relationships and blocks
@@ -68,17 +75,22 @@ PRIVACY_POLICY = """<!doctype html>
        link. We keep limited request-event timestamps to enforce invitation limits.</p>
 
     <h2>Service providers</h2>
-    <p>We use Supabase to provide authentication and database infrastructure.
-       We use Expo's push-notification service to deliver reminders when enabled.
-       These providers process the information needed to operate those services.
-       Our backend hosting provider processes requests needed to run the app.</p>
+    <p>We use Supabase to provide authentication, database, private Storage, and API
+       infrastructure. We use Expo's push-notification service to deliver reminders
+       when enabled. These providers process the information needed to operate those
+       services. Our static website hosting provider processes technical request
+       information needed to display browser pages.</p>
 
-    <h2>Choices and retention</h2>
+    <h2>Choices, retention, and account deletion</h2>
     <p>You can turn reminders off in the app. Signing out removes account-scoped
        app caches and attempts to deregister the current device from reminders
-       while it is online. Account and learning data remain associated with your
-       account until you ask us to delete them or we no longer need them to run
-       the service.</p>
+       while it is online. You can permanently delete your learner account and all
+       associated profile, photo, learning, quiz, connection, and notification data
+       at any time inside the app (<strong>Profile → Account &amp; support → Delete
+       account</strong>) or by following the instructions at
+       <a href="https://review.oneconcept.codingmoves.com/delete-account">review.oneconcept.codingmoves.com/delete-account</a>.
+       Account and learning data remain associated with your account until you
+       delete your account or we no longer need them to run the service.</p>
 
     <h2>Security</h2>
     <p>Private application requests use a verified account token, and access controls are
@@ -87,7 +99,7 @@ PRIVACY_POLICY = """<!doctype html>
 
     <h2>Your requests and contact</h2>
     <p>You can request access to, correction of, or deletion of your account data
-       by emailing <a href="mailto:contactmuawia@gmail.com">contactmuawia@gmail.com</a>
+       by emailing <a href="mailto:contact@codingmoves.com">contact@codingmoves.com</a>
        from the address associated with your account. We may need to verify the
        request before acting on it.</p>
 

@@ -12,7 +12,7 @@ learned history, streaks, likes, saved concepts, and push reminders.
 | Area | Entry points and purpose |
 | --- | --- |
 | Mobile | `mobile/README.md` is the local developer on-ramp; `mobile/index.ts` registers `mobile/App.tsx`; Expo SDK 57, React Native 0.86, React 19, TypeScript. `mobile/src/screens/AboutScreen.tsx` links learners to the public review explanation. |
-| Review website | `admin/README.md`, `admin/src/main.tsx`, `App.tsx`; independent React/TypeScript/Vite static editorial workspace with Supabase Auth and private Supabase Edge API calls. `admin/account.html` and `src/publicAccount.tsx` provide a separate public learner account entry using the same Auth project. `admin/public/about.html` and `privacy.html` are public OAuth information pages. `admin/src/hosting.ts` generates exact-origin static response headers (including HSTS) and Cloudflare Pages extensionless `200` rewrites during build; default builds retain `admin/public/_redirects` for Netlify rollback compatibility, while `DEPLOY_TARGET=cloudflare` in `admin/vite.config.ts` flattens static HTML entry points (`confirmed.html`, `reset-password.html`, `p.html`, `learner-privacy.html`, `review-privacy.html`, `review-about.html`) and writes Cloudflare `dist/_redirects` to avoid `308` redirects on `/account/callback`, `/p/:token`, and `/privacy.html`. `.github/workflows/cloudflare-pages-review.yml` deploys to Cloudflare Pages via Wrangler Direct Upload with isolated preview (`STAGING_VITE_*` or non-routable static fixtures) and `main`-gated production settings. Current hosting instructions are in `admin/README.md`. |
+| Review website | `admin/README.md`, `admin/src/main.tsx`, `App.tsx`; independent React/TypeScript/Vite static editorial workspace with Supabase Auth and private Supabase Edge API calls. `admin/account.html` and `src/publicAccount.tsx` provide a separate public learner account entry using the same Auth project. `admin/public/about.html`, `privacy.html`, `privacy/index.html`, and `delete-account/index.html` are public information, privacy, and account-deletion pages (`contact@codingmoves.com`). `admin/src/hosting.ts` generates exact-origin static response headers (including HSTS) and Cloudflare Pages extensionless `200` rewrites during build; default builds retain `admin/public/_redirects` for Netlify rollback compatibility, while `DEPLOY_TARGET=cloudflare` in `admin/vite.config.ts` flattens static HTML entry points (`confirmed.html`, `reset-password.html`, `p.html`, `delete-account.html`, `learner-privacy.html`, `review-privacy.html`, `review-about.html`) and writes Cloudflare `dist/_redirects` to avoid `308` redirects on `/account/callback`, `/delete-account/`, `/p/:token`, and `/privacy.html`. `.github/workflows/cloudflare-pages-review.yml` deploys to Cloudflare Pages via Wrangler Direct Upload with isolated preview (`STAGING_VITE_*` or non-routable static fixtures) and `main`-gated production settings. Current hosting instructions are in `admin/README.md`. |
 | Production API | `supabase/functions/api/handler.ts` routes mobile and review-site requests through the protected Supabase Edge API and SQL RPCs. `public_pages.ts` redirects browser confirmation/recovery to the configured `PUBLIC_SITE_URL` (first-party review origin by default); see `REVIEW_DOMAIN_ROLLOUT.md`. `backend/app/main.py` remains the Python reference and maintenance implementation. |
 | Database | `backend/migrations/`; Supabase PostgreSQL schema, RLS, seeds, and incremental migrations. |
 | Content lifecycle | `docs/CONTENT_ARCHITECTURE.md`, `docs/FUTURE_REFILL_ROLLOUT.md`; portable subject/curriculum imports, durable refill, reviewed publication, daily review, protected health report. `docs/CONTENT_OPERATIONS.md` preserves the earlier Python rollout. |
@@ -268,7 +268,7 @@ inside a root stack, with a concept-detail modal above them.
 | `AnalyticsScreen.tsx` | Profile-linked, server-confirmed concepts, reviews, activity, quizzes, topics, learning paths and achievements with empty/recovery states. |
 | `WeeklyQuizScreen.tsx` | Optional server-backed weekly quiz: eligibility progress, seven reviewed questions, icon-marked accessible answer selection, result feedback and reattempts. |
 | `SubtopicQuizzesScreen.tsx` / `SubtopicQuizScreen.tsx` | Profile-linked optional quizzes for completed subtopics, frozen reviewed questions, icon-marked accessible answer selection, retries, and prior-score history. |
-| `ProfileScreen.tsx` | Task-grouped account hub: profile/privacy, learning, topics, preferences, library and support. It keeps clear reminder prerequisites and immediate per-control queued reminder writes. |
+| `ProfileScreen.tsx` / `services/accountDeletion.ts` | Task-grouped account hub: profile/privacy, learning, topics, preferences, library and support. It keeps clear reminder prerequisites, immediate per-control queued reminder writes, and an in-app permanent **Delete account** confirmation modal (`DELETE /v1/me`) that clears local caches and signs out only after server confirmation. |
 | `EditProfileScreen.tsx` / `services/profilePhotoPicker.ts` / `services/profilePhotoPreparation.ts` | Name and bio editing with temporary Android keyboard scroll room, camera/library photo preview and explicit save, account-bound picker recovery, bounded JPEG bytes from the picker or converter with a signature check, and confirmed avatar writes. `remoteProgressRepository.ts` gives the photo upload a 60-second request deadline and keeps photo-only 503 cooldowns off unrelated lesson requests; the screen labels a timeout separately from a connection failure. |
 | `ProfileSharingScreen.tsx` / `ProfilePublishReviewSheet.tsx` / `PublicProfileLink.tsx` | Opt-in, independently selected sharing fields, a private review-before-publish step, explicit unpublish confirmation, native share/local QR, and uncached incoming public-profile view. |
 | `PersonalizationScreen.tsx` | Server topic catalog and follow controls through `useTopics`. |
@@ -393,8 +393,20 @@ short-lived Storage signing, and editorial read/command routes. The avatar
 image module bundles a pinned ImageMagick WASM file for 512px JPEG conversion.
 Photo normalization and Storage upload failures produce distinct, data-free
 incident log categories while the client receives a generic 503.
-Its `public_pages.ts` serves the browser confirmation, recovery, and learner
-privacy pages at the same API path.
+Its `public_pages.ts` serves the browser confirmation, recovery, learner
+privacy, and account-deletion (`/delete-account`) redirects at the same API path.
+`DELETE /v1/me` validates `{ confirm: "DELETE" }`, acquires a serialized
+account-deletion lease via `edge_api_account_deletion_begin` (migration
+`0138_account_deletion.sql`, which cascades learner quiz tables on account
+deletion while keeping active-account quiz attempts immutable, blocks
+self-deletion of editorial accounts, and serializes `PUT/DELETE /v1/me/avatar`
+against account deletion through `public.profile_avatar_ops` leases),
+checks `profile-avatars` versioning status, lists and strictly deletes all
+objects (including archived versions and delete markers by `versionId` if
+versioning was ever enabled) under `avatars/<user_id>`, verifies the prefix
+is empty, confirms and extends the delete lease via
+`edge_api_account_deletion_confirm`, and hard-deletes the user via Supabase
+Auth Admin.
 Production clients use the Edge route. The historical parity checklist is in
 [SUPABASE_API_ROUTE_PARITY.md](SUPABASE_API_ROUTE_PARITY.md).
 `backend/tools/apply_staging_migrations.py` applies ordered migrations only to

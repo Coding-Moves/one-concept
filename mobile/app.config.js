@@ -24,7 +24,7 @@ module.exports = {
     name: staging ? 'One Concept Staging' : 'One Concept',
     slug: 'one-concept',
     owner: 'coding-moves',
-    version: '1.10.21',
+    version: '1.11.0',
     scheme: staging ? 'com.codingmoves.oneconcept.staging' : 'com.codingmoves.oneconcept',
     orientation: 'portrait',
     icon: './assets/icon.png',
@@ -46,10 +46,10 @@ module.exports = {
       },
       predictiveBackGestureEnabled: false,
     },
-    // Updated Expo native packages require a new APK before this runtime receives updates.
+    // Refreshed One Focus native icons/splash assets require a new native build
+    // (Play Store AAB / staging APK) before this runtime receives OTA updates.
     // Keep staging OTA separate even from older preview builds with the production package.
-    // expo-dev-client is a native module, so the next production release needs a new APK.
-    runtimeVersion: staging ? '1.10.19-staging.1' : '1.10.19',
+    runtimeVersion: staging ? '1.11.0-staging.1' : '1.11.0',
     updates: {
       checkAutomatically: 'ON_LOAD',
       fallbackToCacheTimeout: 0,

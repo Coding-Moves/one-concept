@@ -4,7 +4,18 @@ import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { AchievementPreview } from '../components/AchievementPreview';
 import { AnimatedFlame } from '../components/AnimatedFlame';
 import { Surface } from '../components/Surface';
@@ -14,13 +25,18 @@ import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import { useTheme } from '../context/ThemeContext';
 import {
+  DELETE_CONFIRMATION_WORD,
+  deleteAccountErrorMessage,
+  isDeleteConfirmationValid,
+} from '../services/accountDeletion';
+import {
   getCachedNotificationPrefs,
   getNotificationPrefs,
   NotificationPrefs,
   putNotificationPrefs,
   registerForReminders,
 } from '../services/notifications';
-import { scaleIcon, scaleFont, radius, shadows, spacing, ThemeColors, typography } from '../theme';
+import { scaleIcon, scaleFont, radius, shadows, spacing, touchTarget, ThemeColors, typography } from '../theme';
 import { getSubtopicProgress, SubtopicProgress } from '../services/subtopicProgressApi';
 
 export type ProfileStackParamList = {
@@ -42,7 +58,7 @@ export function ProfileScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<ProfileStackParamList, 'ProfileHome'>>();
   const { progress, streaks, refresh } = useProgress();
-  const { email, session, signOut } = useAuth();
+  const { email, session, signOut, deleteAccount } = useAuth();
   const { colors, mode, toggle } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const refreshUI = useRefreshControl('profile', refresh);
@@ -61,6 +77,11 @@ export function ProfileScreen() {
   const [pendingNotifications, setPendingNotifications] = useState({ daily: false, weekly: false });
   const [deviceRegistrationPending, setDeviceRegistrationPending] = useState(false);
   const [reminderMessage, setReminderMessage] = useState('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const deletingRef = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // Server-owned preference; absent until the first state fetch succeeds.
@@ -162,6 +183,40 @@ export function ProfileScreen() {
     if (!session?.user.id || deviceRegistrationPending) return;
     void registerDevice(session.user.id);
   };
+
+  const openDeleteModal = () => {
+    setDeleteConfirmation('');
+    setDeleteError('');
+    setDeleteModalOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (deletingRef.current) return;
+    setDeleteModalOpen(false);
+    setDeleteConfirmation('');
+    setDeleteError('');
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (deletingRef.current || !isDeleteConfirmationValid(deleteConfirmation)) return;
+    deletingRef.current = true;
+    setDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await deleteAccount();
+    } catch (error) {
+      if (mounted.current) {
+        setDeleteError(deleteAccountErrorMessage(error));
+      }
+    } finally {
+      deletingRef.current = false;
+      if (mounted.current) {
+        setDeletingAccount(false);
+      }
+    }
+  };
+
+  const canConfirmDelete = isDeleteConfirmationValid(deleteConfirmation) && !deletingAccount;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={refreshUI.control}>
@@ -381,7 +436,117 @@ export function ProfileScreen() {
         </View>
       </Pressable>
 
+      <Pressable
+        onPress={openDeleteModal}
+        style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Delete account"
+        accessibilityHint="Opens permanent account deletion confirmation."
+      >
+        <View style={styles.rowLeft}>
+          <Ionicons name="trash-outline" size={scaleIcon(20)} color={colors.danger} />
+          <View>
+            <Text style={[styles.rowTitle, { color: colors.danger }]}>Delete account</Text>
+            <Text style={styles.rowSubtitle}>Permanently erase your account and learning data</Text>
+          </View>
+        </View>
+        <Ionicons name="chevron-forward" size={scaleIcon(20)} color={colors.textMuted} />
+      </Pressable>
+
       <Text style={styles.version}>One Concept v{Constants.expoConfig?.version ?? '?'}</Text>
+
+      <Modal
+        visible={deleteModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDeleteModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalCard} accessibilityViewIsModal>
+              <View style={styles.modalHeader}>
+                <Ionicons name="warning-outline" size={scaleIcon(24)} color={colors.danger} />
+                <Text accessibilityRole="header" style={styles.modalTitle}>Delete your account?</Text>
+              </View>
+
+              <Text style={styles.modalBody}>
+                This permanently deletes your One Concept account, profile, photo, learning
+                history, streaks, saved concepts, quiz attempts, connections, and reminder
+                settings. This cannot be undone.
+              </Text>
+
+              <Text style={styles.modalPrompt}>
+                Type <Text style={styles.modalKeyword}>{DELETE_CONFIRMATION_WORD}</Text> to confirm:
+              </Text>
+
+              <TextInput
+                value={deleteConfirmation}
+                onChangeText={(value) => {
+                  setDeleteConfirmation(value);
+                  if (deleteError) setDeleteError('');
+                }}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                editable={!deletingAccount}
+                placeholder={DELETE_CONFIRMATION_WORD}
+                placeholderTextColor={colors.textMuted}
+                returnKeyType="done"
+                onSubmitEditing={confirmDeleteAccount}
+                style={styles.modalInput}
+                accessibilityLabel={`Type ${DELETE_CONFIRMATION_WORD} to confirm account deletion`}
+              />
+
+              {deleteError ? (
+                <View style={styles.modalErrorBox} accessibilityLiveRegion="polite">
+                  <Text style={styles.modalErrorText}>{deleteError}</Text>
+                </View>
+              ) : null}
+
+              <View style={styles.modalActions}>
+                <Pressable
+                  onPress={closeDeleteModal}
+                  disabled={deletingAccount}
+                  style={({ pressed }) => [
+                    styles.modalSecondaryButton,
+                    pressed && styles.rowPressed,
+                    deletingAccount && styles.modalButtonDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel account deletion"
+                >
+                  <Text style={styles.modalSecondaryText}>Cancel</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={confirmDeleteAccount}
+                  disabled={!canConfirmDelete}
+                  style={({ pressed }) => [
+                    styles.modalDangerButton,
+                    pressed && canConfirmDelete && { opacity: 0.85 },
+                    !canConfirmDelete && styles.modalButtonDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete account permanently"
+                  accessibilityState={{ disabled: !canConfirmDelete, busy: deletingAccount }}
+                >
+                  {deletingAccount ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : null}
+                  <Text style={styles.modalDangerText}>
+                    {deletingAccount ? 'Deleting…' : 'Delete permanently'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -488,5 +653,109 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textMuted,
       textAlign: 'center',
       marginTop: spacing.md,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(10, 12, 20, 0.65)',
+      justifyContent: 'center',
+    },
+    modalScrollContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.xl,
+      padding: spacing.lg,
+      gap: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadows.card,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    modalTitle: {
+      ...typography.heading,
+      fontSize: scaleFont(20),
+      color: colors.text,
+      flexShrink: 1,
+    },
+    modalBody: {
+      fontSize: scaleFont(14),
+      lineHeight: scaleFont(21),
+      color: colors.textSecondary,
+    },
+    modalPrompt: {
+      fontSize: scaleFont(13),
+      color: colors.text,
+      fontWeight: '600',
+    },
+    modalKeyword: {
+      color: colors.danger,
+      fontWeight: '700',
+    },
+    modalInput: {
+      minHeight: touchTarget,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      backgroundColor: colors.background,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      fontSize: scaleFont(15),
+      fontWeight: '600',
+    },
+    modalErrorBox: {
+      backgroundColor: colors.dangerSurface,
+      borderRadius: radius.md,
+      padding: spacing.sm,
+    },
+    modalErrorText: {
+      fontSize: scaleFont(13),
+      lineHeight: scaleFont(18),
+      color: colors.danger,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    modalSecondaryButton: {
+      minHeight: touchTarget,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalSecondaryText: {
+      fontSize: scaleFont(14),
+      fontWeight: '600',
+      color: colors.text,
+    },
+    modalDangerButton: {
+      minHeight: touchTarget,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.danger,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+    },
+    modalDangerText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: '#FFFFFF',
+    },
+    modalButtonDisabled: {
+      opacity: 0.45,
     },
   });

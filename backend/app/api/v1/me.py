@@ -351,7 +351,25 @@ async def put_avatar(
     if length is not None and (not length.isdecimal() or int(length) > 5 * 1024 * 1024):
         raise HTTPException(413, "Choose an image smaller than 5 MB")
     normalized = normalize_avatar(await request.body())
-    old = await db.scalar(text("select avatar_url from public.profiles where id=:uid for update"), {"uid": user.id})
+    row = (await db.execute(
+        text("select avatar_url from public.profiles where id=:uid for update"),
+        {"uid": user.id},
+    )).first()
+    if row is None:
+        raise HTTPException(404, "Profile not found")
+    if await db.scalar(
+        text("""
+            select exists (
+              select 1 from public.profile_avatar_ops
+               where user_id = :uid
+                 and kind = 'delete'
+                 and expires_at > clock_timestamp()
+            )
+        """),
+        {"uid": user.id},
+    ):
+        raise HTTPException(409, "Account deletion is in progress.")
+    old = row.avatar_url
     key = await upload_avatar(settings, user.id, normalized)
     await db.execute(text("update public.profiles set avatar_url=:key where id=:uid"), {"key": key, "uid": user.id})
     await db.commit()
@@ -366,7 +384,25 @@ async def delete_profile_avatar(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> StateOut:
-    old = await db.scalar(text("select avatar_url from public.profiles where id=:uid for update"), {"uid": user.id})
+    row = (await db.execute(
+        text("select avatar_url from public.profiles where id=:uid for update"),
+        {"uid": user.id},
+    )).first()
+    if row is None:
+        raise HTTPException(404, "Profile not found")
+    if await db.scalar(
+        text("""
+            select exists (
+              select 1 from public.profile_avatar_ops
+               where user_id = :uid
+                 and kind = 'delete'
+                 and expires_at > clock_timestamp()
+            )
+        """),
+        {"uid": user.id},
+    ):
+        raise HTTPException(409, "Account deletion is in progress.")
+    old = row.avatar_url
     await db.execute(text("update public.profiles set avatar_url=null where id=:uid"), {"uid": user.id})
     await db.commit()
     await delete_avatar(settings, old)

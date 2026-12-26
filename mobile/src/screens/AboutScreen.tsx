@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { SUPPORT_EMAIL } from '../components/support';
 import { API_BASE_URL } from '../api/client';
 import { authLandingUrl } from '../services/authRedirect';
 import { scaleIcon, scaleFont, radius, spacing, ThemeColors, typography } from '../theme';
@@ -21,7 +22,7 @@ const GITHUB_ORG = 'https://github.com/Coding-Moves';
 const REVIEW_INFO_URL = `${(process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').replace(/\/$/, '')}/about.html`;
 const PORTFOLIO_URL = 'https://muawiya-contact.github.io/muawiya-portfolio/';
 const ISSUES_URL = 'https://github.com/Coding-Moves/one-concept/issues/new';
-const FEEDBACK_EMAIL = 'contactmuawia@gmail.com';
+const FEEDBACK_EMAIL = SUPPORT_EMAIL;
 
 function privacyUrl(): string {
   return authLandingUrl('privacy', API_BASE_URL)

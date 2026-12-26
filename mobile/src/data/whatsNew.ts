@@ -22,6 +22,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '1.11.0',
+    highlights: [
+      'Fresh One Focus app icon and splash screen across your home screen and account pages.',
+      'Manage your account directly from Profile with permanent in-app account deletion when you need it.',
+      'Reach Coding Moves support directly at contact@codingmoves.com from About and privacy pages.',
+    ],
+  },
+  {
     version: '1.10.21',
     highlights: [
       'Move through your review queue with Back, Previous, and Next controls that keep your filters in place.',

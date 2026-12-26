@@ -46,6 +46,7 @@ export default defineConfig(({ command, mode }) => {
                 ["dist/privacy.html", "dist/review-privacy.html"],
                 ["dist/about.html", "dist/review-about.html"],
                 ["dist/privacy/index.html", "dist/learner-privacy.html"],
+                ["dist/delete-account/index.html", "dist/delete-account.html"],
                 ["dist/confirmed/index.html", "dist/confirmed.html"],
                 ["dist/reset-password/index.html", "dist/reset-password.html"],
                 ["dist/p/index.html", "dist/p.html"],
@@ -57,6 +58,7 @@ export default defineConfig(({ command, mode }) => {
               }
               for (const emptyDir of [
                 "dist/privacy",
+                "dist/delete-account",
                 "dist/confirmed",
                 "dist/reset-password",
                 "dist/p",

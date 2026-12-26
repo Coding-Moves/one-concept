@@ -39,7 +39,17 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIGRATIONS_DIR = BACKEND_DIR / "migrations"
 CONTRACT_PATH = BACKEND_DIR / "schema" / "contract.json"
 MIGRATION_NAME_RE = re.compile(r"^([0-9]{4})_[a-z0-9_]+\.sql$")
+HEX_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 URL_CRED_RE = re.compile(r"postgres(?:ql)?://[^\s'\"]+", re.IGNORECASE)
+NON_TX_SQL_RE = re.compile(
+    r"\b(?:create\s+(?:unique\s+)?index\s+concurrently|drop\s+index\s+concurrently|"
+    r"vacuum|cluster|alter\s+system|discard\s+all)\b",
+    re.IGNORECASE,
+)
+TOP_TX_TOKEN_RE = re.compile(
+    r"\b(?P<kw>begin|commit|end|rollback)(?:\s+(?:transaction|work))?\s*;",
+    re.IGNORECASE,
+)
 LOCK_KEY_SQL = "pg_catalog.hashtextextended('one-concept:apply-migrations', 0)"
 BASELINE_CUTOFF_NUM = 130
 BASELINE_CUTOFF_FILE = "0130_supabase_email_ambiguous_delivery.sql"
@@ -430,6 +440,125 @@ def _fetch_recorded_migrations(env: dict[str, str]) -> dict[str, str]:
     return recorded
 
 
+def _top_level_sql_spans(sql: str) -> list[tuple[int, int]]:
+    """Return `(start, end)` spans of top-level SQL outside comments/quotes/dollar-quotes."""
+    spans: list[tuple[int, int]] = []
+    i = 0
+    n = len(sql)
+    span_start = 0
+    while i < n:
+        ch = sql[i]
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            if i > span_start:
+                spans.append((span_start, i))
+            nl = sql.find("\n", i)
+            i = n if nl == -1 else nl + 1
+            span_start = i
+        elif ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            if i > span_start:
+                spans.append((span_start, i))
+            depth = 1
+            i += 2
+            while i < n and depth > 0:
+                if sql[i : i + 2] == "/*":
+                    depth += 1
+                    i += 2
+                elif sql[i : i + 2] == "*/":
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            span_start = i
+        elif ch == "'":
+            if i > span_start:
+                spans.append((span_start, i))
+            i += 1
+            while i < n:
+                if sql[i] == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                    else:
+                        i += 1
+                        break
+                else:
+                    i += 1
+            span_start = i
+        elif ch == "$":
+            m = re.match(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$", sql[i:])
+            if m:
+                if i > span_start:
+                    spans.append((span_start, i))
+                tag = m.group(0)
+                end = sql.find(tag, i + len(tag))
+                if end == -1:
+                    span_start = n
+                    break
+                i = end + len(tag)
+                span_start = i
+            else:
+                i += 1
+        else:
+            i += 1
+    if span_start < n:
+        spans.append((span_start, n))
+    return spans
+
+
+def _build_atomic_migration_script(sql_text: str, filename: str, digest: str) -> tuple[str, bool]:
+    """Combine a migration SQL file and its ledger insert into one transaction when possible.
+
+    Returns `(script_sql, is_single_transaction)`.
+    """
+    if not MIGRATION_NAME_RE.fullmatch(filename) or not HEX_SHA256_RE.fullmatch(digest):
+        raise ValueError(f"Invalid migration metadata for ledger insert: {filename}")
+
+    insert_stmt = (
+        "insert into app_migrations.applied_migrations (filename, sha256) "
+        f"values ('{filename}', '{digest}') on conflict (filename) do nothing;"
+    )
+
+    spans = _top_level_sql_spans(sql_text)
+    top_text = " ".join(sql_text[s:e] for s, e in spans)
+    if NON_TX_SQL_RE.search(top_text):
+        return f"{sql_text.rstrip()}\n{insert_stmt}\n", False
+
+    tx_tokens: list[tuple[int, int, str]] = []
+    for s, e in spans:
+        segment = sql_text[s:e]
+        for match in TOP_TX_TOKEN_RE.finditer(segment):
+            tx_tokens.append((s + match.start(), s + match.end(), match.group("kw").lower()))
+
+    if not tx_tokens:
+        return f"begin;\n{sql_text.rstrip()}\n{insert_stmt}\ncommit;\n", True
+
+    if (
+        len(tx_tokens) == 2
+        and tx_tokens[0][2] == "begin"
+        and tx_tokens[1][2] in ("commit", "end")
+    ):
+        before_first = "".join(
+            sql_text[max(s, 0) : min(e, tx_tokens[0][0])]
+            for s, e in spans
+            if s < tx_tokens[0][0]
+        )
+        after_last = "".join(
+            sql_text[max(s, tx_tokens[1][1]) : e]
+            for s, e in spans
+            if e > tx_tokens[1][1]
+        )
+        if not before_first.strip() and not after_last.strip():
+            commit_start, commit_end, _ = tx_tokens[1]
+            combined = (
+                sql_text[:commit_start].rstrip()
+                + f"\n{insert_stmt}\n"
+                + sql_text[commit_start:commit_end]
+                + sql_text[commit_end:]
+            )
+            if not combined.endswith("\n"):
+                combined += "\n"
+            return combined, True
+
+    return f"{sql_text.rstrip()}\n{insert_stmt}\n", False
 def _record_migrations(env: dict[str, str], entries: list[tuple[str, str]]) -> None:
     if not entries:
         return
@@ -645,8 +774,20 @@ def run_migrations(
 
             applied_now: list[str] = []
             for path in pending:
+                digest = file_hashes[path.name]
+                if path.name in BOOTSTRAP_PROBES and _query_bool(
+                    env, f"select ({BOOTSTRAP_PROBES[path.name]});"
+                ):
+                    _record_migrations(env, [(path.name, digest)])
+                    applied_now.append(path.name)
+                    print(f"Reconciled already-present migration {path.name}", flush=True)
+                    continue
+
                 print(f"Applying {path.name} to {target_label}...", flush=True)
-                res = psql(env, "-q", "-f", str(path))
+                script_sql, _ = _build_atomic_migration_script(
+                    path.read_text(encoding="utf-8"), path.name, digest
+                )
+                res = psql_script(env, script_sql)
                 if res.returncode != 0:
                     print(
                         f"Migration stopped at {path.name}; inspect {target_label} before retrying.",
@@ -665,7 +806,6 @@ def run_migrations(
                         )
                         return 1
 
-                _record_migrations(env, [(path.name, file_hashes[path.name])])
                 applied_now.append(path.name)
                 print(f"Applied and recorded {path.name}", flush=True)
 

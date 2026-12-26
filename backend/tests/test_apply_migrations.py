@@ -342,3 +342,86 @@ async def test_fresh_database_applies_all_migrations_and_lock_serializes(databas
             await engine.dispose()
     finally:
         _drop_scratch_db(admin_env, dbname)
+
+
+def test_build_atomic_migration_script_wraps_bare_and_explicit_transactions():
+    digest = "a" * 64
+    bare_sql, bare_atomic = runner._build_atomic_migration_script(
+        "create table public.t1 (id int);", "0139_t1.sql", digest
+    )
+    assert bare_atomic is True
+    assert bare_sql.startswith("begin;\n")
+    assert "insert into app_migrations.applied_migrations" in bare_sql
+    assert bare_sql.rstrip().endswith("commit;")
+
+    wrapped_sql, wrapped_atomic = runner._build_atomic_migration_script(
+        "-- header\nbegin;\ncreate function public.f() returns int language plpgsql as $$\nbegin\n  return 1;\nend;\n$$;\ncommit;\n",
+        "0140_f.sql",
+        digest,
+    )
+    assert wrapped_atomic is True
+    assert wrapped_sql.count("begin;") == 1
+    assert wrapped_sql.count("commit;") == 1
+    assert "insert into app_migrations.applied_migrations" in wrapped_sql
+    assert wrapped_sql.index("insert into app_migrations.applied_migrations") < wrapped_sql.rindex("commit;")
+
+
+async def test_atomic_commit_rollback_and_probe_reconciliation(database, tmp_path):
+    """DDL and ledger row commit atomically; failed DDL rolls back both; unrecorded 0138 reconciles."""
+    if not shutil.which("psql"):
+        pytest.skip("psql is required for migration runner integration tests")
+
+    admin_env = _pg_env(database, "postgres")
+    dbname = "test_apply_mig_atomic"
+    db_env = _create_scratch_db(admin_env, dbname)
+    try:
+        migs = tmp_path / "migs"
+        migs.mkdir()
+        f1 = migs / "0001_first.sql"
+        f1.write_text("begin;\ncreate table public.mig_ok (id int primary key);\ncommit;\n", encoding="utf-8")
+        assert runner.run_migrations(db_env, migs, target_label="atomic-test") == 0
+        assert "0001_first.sql" in runner._fetch_recorded_migrations(db_env)
+
+        # 0002 fails halfway through after creating a table; both DDL and ledger insert must roll back.
+        f2 = migs / "0002_fail_midway.sql"
+        f2.write_text(
+            "begin;\ncreate table public.mig_should_rollback (id int);\nselect 1 / 0;\ncommit;\n",
+            encoding="utf-8",
+        )
+        assert runner.run_migrations(db_env, migs, target_label="atomic-test") == 1
+        assert "0002_fail_midway.sql" not in runner._fetch_recorded_migrations(db_env)
+        assert runner._query_bool(
+            db_env, "select to_regclass('public.mig_should_rollback') is null;"
+        )
+
+        # Replace 0002 with a valid bare migration and confirm DDL + ledger share the same xmin txid.
+        f2.write_text("create table public.mig_second (id int);\n", encoding="utf-8")
+        assert runner.run_migrations(db_env, migs, target_label="atomic-test") == 0
+        assert runner._query_bool(
+            db_env,
+            "select (select xmin::text from pg_class where oid = to_regclass('public.mig_second')) = "
+            "(select xmin::text from app_migrations.applied_migrations where filename = '0002_fail_midway.sql');",
+        )
+    finally:
+        _drop_scratch_db(admin_env, dbname)
+
+    # Probe reconciliation: if 0138_account_deletion.sql was already applied in DB while
+    # app_migrations.applied_migrations only recorded through 0137, runner reconciles 0138 cleanly.
+    dbname_rec = "test_apply_mig_reconcile"
+    rec_env = _create_scratch_db(admin_env, dbname_rec)
+    try:
+        all_files = runner.discover_migrations(runner.MIGRATIONS_DIR)
+        for path in all_files:
+            res = runner.psql(rec_env, "-q", "-f", str(path))
+            assert res.returncode == 0, res.stderr
+        assert runner.psql_script(rec_env, runner.ENSURE_TRACKING_SQL).returncode == 0
+        through_0137 = [
+            (f.name, runner.sha256_file(f))
+            for f in all_files
+            if runner.migration_number(f.name) <= 137
+        ]
+        runner._record_migrations(rec_env, through_0137)
+        assert runner.run_migrations(rec_env, runner.MIGRATIONS_DIR, target_label="reconcile-test") == 0
+        assert "0138_account_deletion.sql" in runner._fetch_recorded_migrations(rec_env)
+    finally:
+        _drop_scratch_db(admin_env, dbname_rec)

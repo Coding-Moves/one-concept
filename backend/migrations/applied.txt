@@ -1,13 +1,11 @@
-# Migrations applied to the PRODUCTION Supabase database.
+# Historical production SQL ledger (0001–0137).
 #
-# CI (.github/workflows/migrations.yml) fails on main and on release PRs if any
-# backend/migrations/*.sql file is NOT listed here — i.e. the code shipped a
-# migration that was never run on prod (the pool-topup "column claimed_at does
-# not exist" crash was exactly this).
-#
-# When you apply a migration to prod — Supabase → SQL Editor, or
-#   psql "$DIRECT_URL" -f backend/migrations/<file>
-# — add its filename below, in the same release PR.
+# Automated migration tracking now lives inside each database's private
+# `app_migrations.applied_migrations` table, managed by
+# `backend/tools/apply_migrations.py` and `.github/workflows/migrations.yml`
+# (which automatically applies pending migrations on merge to `develop` for
+# staging and on merge to `main` for production, then runs `schema_check`).
+# Keep existing SQL files immutable — never edit an applied migration.
 0001_schema.sql
 0002_rls.sql
 0003_seed_topics.sql

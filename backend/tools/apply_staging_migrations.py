@@ -316,6 +316,13 @@ INCREMENTAL_PROBES = {
     ),
     "0130_supabase_email_ambiguous_delivery.sql": (
         "definer:public.edge_worker_claim_email(integer)",
+        "body_contains:email_delivery_unknown",
+    ),
+}
+FUNCTION_BODY_PROBES = {
+    "body_contains:email_delivery_unknown": (
+        "public.edge_worker_claim_email(integer)",
+        "delivery_unknown",
     ),
 }
 FRESH_SQL = """set row_security = off;
@@ -490,11 +497,21 @@ def function_presence(env: dict[str, str], signatures: tuple[str, ...]) -> tuple
     reviewed.update(signature for probes in INCREMENTAL_PROBES.values() for signature in probes)
     if not signatures or any(item not in reviewed for item in signatures):
         raise ValueError("Unreviewed incremental migration probe")
-    expressions = ", ".join(
-        f"coalesce((select prosecdef from pg_proc where oid = to_regprocedure('{item[8:]}')), false)"
-        if item.startswith("definer:") else f"to_regprocedure('{item}') is not null"
-        for item in signatures
-    )
+    expressions_list = []
+    for item in signatures:
+        if item.startswith("definer:"):
+            expressions_list.append(
+                f"coalesce((select prosecdef from pg_proc where oid = to_regprocedure('{item[8:]}')), false)"
+            )
+        elif item in FUNCTION_BODY_PROBES:
+            function_name, marker = FUNCTION_BODY_PROBES[item]
+            expressions_list.append(
+                f"position('{marker}' in coalesce("
+                f"pg_get_functiondef(to_regprocedure('{function_name}')), '')) > 0"
+            )
+        else:
+            expressions_list.append(f"to_regprocedure('{item}') is not null")
+    expressions = ", ".join(expressions_list)
     result = psql(env, "-qAt", "-F", "|", "-c", f"select {expressions}")
     values = result.stdout.strip().split("|")
     if result.returncode != 0 or len(values) != len(signatures) or any(value not in ("t", "f") for value in values):
@@ -522,12 +539,20 @@ def apply_incremental(env: dict[str, str], files: list[Path]) -> int:
     for file in pending:
         probes = INCREMENTAL_PROBES[file.name]
         before = function_presence(env, probes)
-        if before is None or (any(before) and not all(before)):
+        partial_0130 = (
+            file.name == "0130_supabase_email_ambiguous_delivery.sql"
+            and before is not None
+            and any(before)
+            and not all(before)
+        )
+        if before is None or ((any(before) and not all(before)) and not partial_0130):
             print(f"Migration {file.name} has an incomplete or unreadable baseline", file=sys.stderr)
             return 2
         if all(before):
             print(f"Already present: {file.name}")
             continue
+        if partial_0130:
+            print("The 0130 email-worker function is not at its reviewed definition; applying its replacement")
         result = psql(env, "-q", "-f", str(file))
         if result.returncode != 0 or function_presence(env, probes) != (True,) * len(probes):
             print(f"Migration {file.name} failed or its RPC verification failed", file=sys.stderr)

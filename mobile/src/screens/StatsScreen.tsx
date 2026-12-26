@@ -2,7 +2,7 @@ import { fetchTopics } from '../services/topicsApi';
 import { useRefreshControl } from '../hooks/useRefreshControl';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SkeletonBlock } from '../components/Skeleton';
+import { FadeInView, SkeletonBlock } from '../components/Skeleton';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Surface } from '../components/Surface';
 import { StreakBadge } from '../components/StreakBadge';
@@ -83,12 +83,15 @@ export function StatsScreen() {
       />
 
       {loading || topicsLoading ? (
-        <>
-          <SkeletonBlock style={{ width: '100%', height: 64, borderRadius: radius.md }} />
-          <SkeletonBlock style={{ width: '100%', height: 220, borderRadius: radius.lg }} />
-        </>
+        <View style={styles.skeletonStack}>
+          <SkeletonBlock style={{ width: '100%', height: 92, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ width: '100%', height: 64, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ width: 112, height: 14, borderRadius: radius.sm }} />
+          <SkeletonBlock style={{ width: '100%', height: 210, borderRadius: radius.lg }} />
+          <SkeletonBlock style={{ width: '100%', height: 78, borderRadius: radius.lg }} />
+        </View>
       ) : (
-        <>
+        <FadeInView style={styles.loadedStack}>
           <StreakBadge streaks={streaks} />
 
           {error && topics.length === 0 ? (
@@ -133,7 +136,7 @@ export function StatsScreen() {
             </Text>
             <Text style={styles.subtitle}>Reviews revisit a learned concept and count toward your streak.</Text>
           </Surface>
-        </>
+        </FadeInView>
       )}
     </ScrollView>
   );
@@ -148,6 +151,12 @@ const createStyles = (colors: ThemeColors) =>
     content: {
       padding: spacing.lg,
       paddingBottom: spacing.xl,
+      gap: spacing.lg,
+    },
+    skeletonStack: {
+      gap: spacing.lg,
+    },
+    loadedStack: {
       gap: spacing.lg,
     },
     subtitle: {

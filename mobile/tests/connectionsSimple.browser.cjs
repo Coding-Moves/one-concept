@@ -82,8 +82,8 @@ const server = http.createServer((req, res) => {
       await expect(page.getByRole('button', { name: 'Close profile' })).toBeVisible();
       await page.getByRole('button', { name: 'Close profile' }).click();
       await page.getByRole('button', { name: 'More options' }).click();
-      await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
-      await page.getByRole('button', { name: 'Confirm disconnect' }).click();
+      await page.getByRole('button', { name: 'Remove Connection', exact: true }).click();
+      await page.getByRole('button', { name: 'Confirm remove connection' }).click();
       await expect(page.getByText('No connections yet')).toBeVisible();
       connected = true; revoked = true;
       await page.getByRole('button', { name: 'Back' }).click();
@@ -91,7 +91,7 @@ const server = http.createServer((req, res) => {
       await expect(page.getByText('Profile is private')).toBeVisible();
       await expect(page.getByRole('button', { name: 'View profile' })).toHaveCount(0);
       await page.getByRole('button', { name: 'More options' }).click();
-      await page.getByRole('button', { name: 'Block', exact: true }).click();
+      await page.getByRole('button', { name: 'Block Learner', exact: true }).click();
       await page.getByRole('button', { name: 'Confirm block' }).click();
       await expect(page.getByText('No connections yet')).toBeVisible();
       await page.screenshot({ path: `/tmp/connections-simple-${theme}.png`, fullPage: true, animations: 'disabled' });

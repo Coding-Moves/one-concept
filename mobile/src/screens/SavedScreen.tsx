@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CollectionConceptRow } from '../components/CollectionConceptRow';
 import { SearchField } from '../components/SearchField';
+import { SkeletonRow } from '../components/Skeleton';
+import { Surface } from '../components/Surface';
 import { UnavailableState } from '../components/UnavailableState';
 import { useOnline } from '../context/ConnectivityContext';
 import { useProgress } from '../context/ProgressContext';
@@ -118,7 +120,13 @@ export function SavedScreen() {
         </Pressable>
       ) : null}
 
-      {saved.length === 0 && (loading || failed) ? null : saved.length === 0 && !online && !progress.stats ? (
+      {saved.length === 0 && loading ? (
+        <View style={styles.skeletonList}>
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+        </View>
+      ) : saved.length === 0 && failed ? null : saved.length === 0 && !online && !progress.stats ? (
         <UnavailableState offline message="Connect to load your saved concepts on this device." onRetry={refresh} />
       ) : saved.length === 0 ? (
         <View style={styles.empty}>
@@ -175,9 +183,53 @@ export function SavedScreen() {
             ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={
-              <Text style={styles.noMatch}>
-                {loading || failed ? 'No matches in the concepts loaded so far.' : 'No saved concepts match your search.'}
-              </Text>
+              <Surface tone="subtle" style={styles.noMatchCard}>
+                <View style={styles.noMatchIcon}>
+                  <Ionicons name="search-outline" size={scaleIcon(22)} color={colors.primary} />
+                </View>
+                <Text style={styles.noMatchTitle}>No matching saved concepts</Text>
+                <Text style={styles.noMatchBody}>
+                  {loading || failed
+                    ? 'No matches in the saved concepts loaded so far.'
+                    : query.trim() && effectiveCategory !== ALL
+                      ? `No saved concepts in ${effectiveCategory} matched “${query.trim()}”.`
+                      : query.trim()
+                        ? `Nothing matched “${query.trim()}”. Try a shorter keyword or clear your search.`
+                        : `No saved concepts found in ${effectiveCategory}.`}
+                </Text>
+                <View style={styles.noMatchActions}>
+                  {query.trim() ? (
+                    <Pressable
+                      onPress={() => setQuery('')}
+                      style={({ pressed }) => [styles.emptyActionBtn, pressed && { opacity: 0.75 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                    >
+                      <Text style={styles.emptyActionText}>Clear search</Text>
+                    </Pressable>
+                  ) : null}
+                  {effectiveCategory !== ALL ? (
+                    <Pressable
+                      onPress={() => setCategory(ALL)}
+                      style={({ pressed }) => [styles.emptyActionSecondary, pressed && { opacity: 0.75 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Show all topics"
+                    >
+                      <Text style={styles.emptyActionSecondaryText}>Show all topics</Text>
+                    </Pressable>
+                  ) : null}
+                  {failed ? (
+                    <Pressable
+                      onPress={retry}
+                      style={({ pressed }) => [styles.emptyActionSecondary, pressed && { opacity: 0.75 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry loading saved concepts"
+                    >
+                      <Text style={styles.emptyActionSecondaryText}>Retry loading</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Surface>
             }
             renderItem={({ item }) => (
               <CollectionConceptRow
@@ -229,7 +281,66 @@ const createStyles = (colors: ThemeColors) =>
     filterText: { fontSize: scaleFont(13), fontWeight: '600', color: colors.textSecondary },
     filterTextActive: { color: colors.onPrimary },
     listContent: { padding: spacing.lg, paddingTop: spacing.md },
-    noMatch: { fontSize: scaleFont(14), color: colors.textMuted, textAlign: 'center', marginTop: spacing.lg },
+    skeletonList: { padding: spacing.lg, gap: spacing.sm },
+    noMatchCard: {
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      padding: spacing.lg,
+    },
+    noMatchIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primaryAccentSurface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    noMatchTitle: {
+      fontSize: scaleFont(16),
+      fontWeight: '700',
+      color: colors.text,
+      textAlign: 'center',
+    },
+    noMatchBody: {
+      fontSize: scaleFont(14),
+      lineHeight: scaleFont(20),
+      color: colors.textSecondary,
+      textAlign: 'center',
+    },
+    noMatchActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    emptyActionBtn: {
+      minHeight: 44,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyActionText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: colors.onPrimary,
+    },
+    emptyActionSecondary: {
+      minHeight: 44,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyActionSecondaryText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: colors.primary,
+    },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl },
     emptyTitle: { fontSize: scaleFont(17), fontWeight: '700', color: colors.text },
     emptyText: { fontSize: scaleFont(14), color: colors.textMuted, textAlign: 'center' },

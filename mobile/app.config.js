@@ -46,7 +46,7 @@ module.exports = {
       },
       predictiveBackGestureEnabled: false,
     },
-    // Refreshed One Focus native icons/splash assets require a new native build
+    // Refreshed One Concept Open Book native icons/splash assets require a new native build
     // (Play Store AAB / staging APK) before this runtime receives OTA updates.
     // Keep staging OTA separate even from older preview builds with the production package.
     runtimeVersion: staging ? '1.11.0-staging.1' : '1.11.0',

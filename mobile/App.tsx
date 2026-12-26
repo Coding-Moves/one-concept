@@ -156,17 +156,19 @@ function ThemedApp({ launching }: { launching: boolean }) {
       <SyncStatusBanner />
       <PublicProfileLink paused={launching} />
       <View style={{ flex: 1 }}>
-        <NavigationContainer key={session.user.id} ref={navigationRef} onReady={() => setReadyAccount(session.user.id)} theme={navigationTheme}>
-          <WeeklyQuizNotificationNavigator ready={readyAccount === session.user.id} onOpen={openWeeklyQuiz} />
-          <RootStack.Navigator screenOptions={{ headerShown: false }}>
-            <RootStack.Screen name="Tabs" component={Tabs} />
-            <RootStack.Screen
-              name="ConceptDetail"
-            component={ConceptDetailScreen}
-            options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-          />
-        </RootStack.Navigator>
-        </NavigationContainer>
+        <AppRecoveryBoundary key={session.user.id} dark={mode === 'dark'}>
+          <NavigationContainer key={session.user.id} ref={navigationRef} onReady={() => setReadyAccount(session.user.id)} theme={navigationTheme}>
+            <WeeklyQuizNotificationNavigator ready={readyAccount === session.user.id} onOpen={openWeeklyQuiz} />
+            <RootStack.Navigator screenOptions={{ headerShown: false }}>
+              <RootStack.Screen name="Tabs" component={Tabs} />
+              <RootStack.Screen
+                name="ConceptDetail"
+                component={ConceptDetailScreen}
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
+            </RootStack.Navigator>
+          </NavigationContainer>
+        </AppRecoveryBoundary>
       </View>
       <AchievementCelebration paused={launching || Boolean(whatsNew.entry)} />
       {!launching && whatsNew.entry && (

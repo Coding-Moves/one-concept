@@ -1,6 +1,6 @@
 # Reviewer website: direct production rollout (#281 / #313)
 
-> Historical rollout record. Current Netlify and Supabase Edge setup is in
+> Historical rollout record. Current Cloudflare Pages and Supabase Edge setup is in
 > [admin/README.md](../admin/README.md); use
 > [RELEASING.md](../RELEASING.md) for protected production deployment.
 > The former service URLs and instructions below are not current.
@@ -59,8 +59,8 @@ controls. Production remains connected to `main` only.
 Use the supplied `https://<project>.netlify.app` hostname. New credit-based
 sites may start unpublished; publish the successful production deploy when
 ready. Record its **exact origin** (no path or trailing slash) privately in the
-rollout notes. `admin/public/_redirects` creates an SPA rewrite so
-`/auth/callback` and review links return the app on direct load. `npm run build`
+rollout notes. The legacy Netlify static redirect file created an SPA rewrite so
+`/auth/callback` and review links returned the app on direct load. `npm run build`
 generates `dist/_headers` with a strict `connect-src` for the configured API
 and Auth origins, plus no-store, no-referrer, frame denial and noindex. Do not
 add a wildcard CORS origin or production credentials to previews.

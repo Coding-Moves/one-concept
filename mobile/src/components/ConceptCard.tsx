@@ -9,18 +9,20 @@ import { CategoryChip } from './CategoryChip';
 import { CardInformation } from './CardInformation';
 import { Surface } from './Surface';
 import { MarkdownText } from './MarkdownText';
+import { formatScannableSummary } from '../services/conceptFormatting';
 
 const FLIP_DURATION_MS = 280;
 
 function Front({ concept, hasFlashcard }: { concept: Concept; hasFlashcard: boolean }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const scannableSummary = useMemo(() => formatScannableSummary(concept.summary), [concept.summary]);
   return <>
     <View style={[styles.categoryRow, hasFlashcard && styles.categoryRowWithFlip]}>
       <CategoryChip category={concept.category} />
     </View>
     <MarkdownText value={concept.title} style={[styles.title, hasFlashcard && styles.titleWithFlip]} inline />
-    <MarkdownText value={concept.summary} style={styles.summary} />
+    <MarkdownText value={scannableSummary} style={styles.summary} />
     {concept.example ? <View style={styles.exampleBox}>
       <Text style={styles.exampleLabel}>Example</Text>
       <MarkdownText value={concept.example} style={styles.exampleText} />

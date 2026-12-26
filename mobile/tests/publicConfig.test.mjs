@@ -45,7 +45,7 @@ test('publication cannot cross staging and production projects or review origins
     EXPO_PUBLIC_APP_VARIANT: 'production',
     EXPO_PUBLIC_API_BASE_URL: 'https://egdszjoesxlccauahmsx.supabase.co/functions/v1/api',
     EXPO_PUBLIC_SUPABASE_URL: 'https://egdszjoesxlccauahmsx.supabase.co',
-    EXPO_PUBLIC_WEB_BASE_URL: 'https://coding-moves-one-concept-review.netlify.app',
+    EXPO_PUBLIC_WEB_BASE_URL: 'https://review.oneconcept.codingmoves.com',
   };
   assert.deepEqual(publicConfigErrors(staging, true, 'staging'), []);
   assert.deepEqual(publicConfigErrors(production, true, 'production'), []);
@@ -54,6 +54,7 @@ test('publication cannot cross staging and production projects or review origins
   assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_SUPABASE_URL: production.EXPO_PUBLIC_SUPABASE_URL }, true, 'staging').length);
   assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_API_BASE_URL: production.EXPO_PUBLIC_API_BASE_URL }, true, 'staging').length);
   assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_WEB_BASE_URL: production.EXPO_PUBLIC_WEB_BASE_URL }, true, 'staging').length);
+  assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_WEB_BASE_URL: 'https://one-concept-review.pages.dev' }, true, 'staging').length);
   assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_LEGACY_WEB_BASE_URL: production.EXPO_PUBLIC_WEB_BASE_URL }, true, 'staging').length);
   assert.ok(publicConfigErrors({ ...staging, EXPO_PUBLIC_WEB_BASE_URL: 'https://staging-review.example.org/confirmed' }, true, 'staging').length);
 });

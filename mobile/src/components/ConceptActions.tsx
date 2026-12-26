@@ -4,6 +4,7 @@ import { Animated, Pressable, Share, StyleSheet, Text, View } from 'react-native
 import { useProgress } from '../context/ProgressContext';
 import { useTheme } from '../context/ThemeContext';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { triggerToggleFeedback } from '../services/feedback';
 import { scaleIcon, scaleFont, radius, spacing, ThemeColors } from '../theme';
 import { Concept } from '../types';
 
@@ -54,10 +55,12 @@ export function ConceptActions({ concept }: { concept: Concept }) {
         onPress={() => {
           toggleLike(concept.id);
           like.pop();
+          triggerToggleFeedback(reducedMotion);
         }}
-        style={[styles.action, styles.likeAction]}
+        style={[styles.action, styles.likeAction, liked && styles.likeActionActive]}
         accessibilityRole="button"
         accessibilityLabel={liked ? 'Unlike' : 'Like'}
+        accessibilityState={{ selected: liked }}
       >
         <Animated.View style={{ transform: [{ scale: like.scale }] }}>
           <Ionicons
@@ -66,25 +69,28 @@ export function ConceptActions({ concept }: { concept: Concept }) {
             color={liked ? colors.like : colors.textSecondary}
           />
         </Animated.View>
-        {likeTotal > 0 ? <Text style={styles.likeCount}>{likeTotal}</Text> : null}
+        {likeTotal > 0 ? <Text style={[styles.likeCount, liked && { color: colors.like }]}>{likeTotal}</Text> : null}
       </Pressable>
 
       <Pressable
         onPress={() => {
           toggleBookmark(concept.id, concept.title, concept.category);
           save.pop();
+          triggerToggleFeedback(reducedMotion);
         }}
-        style={styles.action}
+        style={[styles.action, styles.saveAction, saved && styles.saveActionActive]}
         accessibilityRole="button"
         accessibilityLabel={saved ? 'Remove from saved' : 'Save for later'}
+        accessibilityState={{ selected: saved }}
       >
         <Animated.View style={{ transform: [{ scale: save.scale }] }}>
           <Ionicons
             name={saved ? 'bookmark' : 'bookmark-outline'}
             size={scaleIcon(20)}
-            color={saved ? colors.primary : colors.textSecondary}
+            color={saved ? colors.savedAccent : colors.textSecondary}
           />
         </Animated.View>
+        <Text style={[styles.actionLabel, saved && { color: colors.savedAccent }]}>{saved ? 'Saved' : 'Save'}</Text>
       </Pressable>
 
       <Pressable
@@ -107,16 +113,36 @@ const createStyles = (colors: ThemeColors) =>
       alignSelf: 'flex-start',
       backgroundColor: colors.surface,
       borderRadius: radius.pill,
-      paddingHorizontal: spacing.sm,
+      padding: spacing.xs,
+      gap: spacing.xs,
     },
     action: {
       paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm + 2,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.pill,
+      minHeight: 40,
+      justifyContent: 'center',
     },
     likeAction: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs + 2,
+    },
+    likeActionActive: {
+      backgroundColor: colors.dangerSurface,
+    },
+    saveAction: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs + 2,
+    },
+    saveActionActive: {
+      backgroundColor: colors.savedAccentSurface,
+    },
+    actionLabel: {
+      fontSize: scaleFont(13),
+      fontWeight: '600',
+      color: colors.textSecondary,
     },
     likeCount: {
       fontSize: scaleFont(13),

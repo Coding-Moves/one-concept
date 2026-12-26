@@ -56,7 +56,7 @@ test('public browser links redirect to hosted pages without exposing credentials
 });
 
 test('public browser links can override the first-party origin without leaking fragments', async () => {
-  const site = 'https://coding-moves-one-concept-review.netlify.app';
+  const site = 'https://one-concept-review.pages.dev';
   const handler = createHandler({ ...config, publicSiteUrl: site }, async () => {
     throw new Error('Public redirects must not use a service request');
   });

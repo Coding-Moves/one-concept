@@ -259,6 +259,74 @@ async def test_bootstrap_from_0130_applies_0131_to_0138_and_reruns_idempotently(
         _drop_scratch_db(admin_env, dbname)
 
 
+async def test_bootstrap_staging_from_0049_applies_0050_to_0138_and_reruns_idempotently(database, tmp_path):
+    """Uses the reviewed 0049 baseline for the existing staging project."""
+    if not shutil.which("psql"):
+        pytest.skip("psql is required for migration runner integration tests")
+
+    admin_env = _pg_env(database, "postgres")
+    dbname = "test_apply_mig_staging_0049"
+    db_env = _create_scratch_db(admin_env, dbname)
+    try:
+        all_files = runner.discover_migrations(runner.MIGRATIONS_DIR)
+        for path in all_files:
+            if runner.migration_number(path.name) <= 49:
+                res = runner.psql(db_env, "-q", "-f", str(path))
+                assert res.returncode == 0, f"{path.name}: {res.stderr}"
+
+        # Dry-run must recognize the old staging baseline without creating its ledger.
+        summary = tmp_path / "staging-dry-run-summary.md"
+        assert runner.run_migrations(
+            db_env,
+            runner.MIGRATIONS_DIR,
+            target="staging",
+            target_label="staging-test",
+            dry_run=True,
+            summary_path=summary,
+        ) == 0
+        assert not runner._query_bool(
+            db_env, "select to_regclass('app_migrations.applied_migrations') is not null;"
+        )
+        dry_run_text = summary.read_text(encoding="utf-8")
+        assert "Bootstrapped existing baseline: `49`" in dry_run_text
+        assert "Newly applied in this run: `89`" in dry_run_text
+
+        # The real run applies and records only migrations after the verified baseline.
+        applied_summary = tmp_path / "staging-summary.md"
+        assert runner.run_migrations(
+            db_env,
+            runner.MIGRATIONS_DIR,
+            target="staging",
+            target_label="staging-test",
+            summary_path=applied_summary,
+        ) == 0
+        recorded = runner._fetch_recorded_migrations(db_env)
+        assert len(recorded) == len(all_files)
+        assert "0138_account_deletion.sql" in recorded
+        text_summary = applied_summary.read_text(encoding="utf-8")
+        assert "Bootstrapped existing baseline: `49`" in text_summary
+        assert "Newly applied in this run: `89`" in text_summary
+
+        engine = create_async_engine(_async_dsn(database, dbname))
+        try:
+            async with engine.begin() as conn:
+                assert await verify_schema(conn) == []
+        finally:
+            await engine.dispose()
+
+        rerun_summary = tmp_path / "staging-rerun-summary.md"
+        assert runner.run_migrations(
+            db_env,
+            runner.MIGRATIONS_DIR,
+            target="staging",
+            target_label="staging-test",
+            summary_path=rerun_summary,
+        ) == 0
+        assert "Newly applied in this run: `0`" in rerun_summary.read_text(encoding="utf-8")
+    finally:
+        _drop_scratch_db(admin_env, dbname)
+
+
 async def test_bootstrap_from_0137_applies_0138_future_0139_and_enforces_guards(database, tmp_path):
     """Simulates upgrading current production (at 0137) -> 0138 -> future 0139."""
     if not shutil.which("psql"):

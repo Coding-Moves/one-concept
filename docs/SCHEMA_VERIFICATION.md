@@ -62,15 +62,22 @@ secret the schema check fails and Release cannot publish OTA or a GitHub release
 
 - Ordinary PR quality CI runs the contract and drift regressions on disposable
   PostgreSQL 16. It never receives the production connection.
-- `migrations.yml` retains the filename ledger check on release PRs. On trusted
-  pushes/manual runs of `main`, a direct job enters `production-schema` and
-  checks the actual database before reporting the protected result.
+- `migrations.yml` runs a secret-free PR check (`Migrations applied check`)
+  validating strict migration ordering, `backend/schema/contract.json` SHA-256
+  parity, and immutability against the base branch. On trusted pushes/manual
+  runs of `develop`, a direct `supabase-staging` job applies pending migrations
+  via `backend/tools/apply_migrations.py` and runs `app.workers.schema_check`.
+  On trusted pushes/manual runs of `main`, a direct `production-schema` job
+  applies pending migrations via `backend/tools/apply_migrations.py` and runs
+  both `app.workers.schema_check` and `tools.verify_supabase_cutover_schema`.
 - `production-schema.yml` is independently dispatchable on `main` only. It
   checks out the current commit, rejects a stale main revision, and reads the
   environment secret only in the verification step. No checkout-ref input or
   `pull_request_target` workflow permits PR code to run with production access.
-- `supabase-production-deploy.yml` verifies schema and current `main` before
-  publishing both Edge Functions, then checks worker boot and API health.
+- `supabase-production-deploy.yml` idempotently applies pending migrations via
+  `backend/tools/apply_migrations.py` and verifies the actual schema on current
+  `main` before publishing both Edge Functions, then checks worker boot and API
+  health.
 - `release.yml` uses its own direct protected job before OTA publication. Its
   backend-revision attestation verifies operator intent; the schema gate does
   not independently identify the deployed Edge Function revision.
@@ -95,8 +102,13 @@ workflow files alone cannot establish those dashboard protections. A merge to
 3. Review the contract diff alongside the SQL. Commit both and a meaningful
    regression for the new schema requirement. The fixture always creates a fresh
    local PostgreSQL 16 container; it accepts no production database override.
-4. Apply SQL to production through the existing approved manual process, record
-   verified application in `applied.txt`, then run the read-only target check.
+4. Merging into `develop` automatically applies and verifies the new migration
+   on staging (`supabase-staging`), and merging the release PR into `main`
+   automatically applies and verifies it on production (`production-schema`) via
+   `.github/workflows/migrations.yml`, recording its filename and SHA-256 in
+   `app_migrations.applied_migrations`. The read-only `app.workers.schema_check`
+   still verifies actual PostgreSQL catalog metadata immediately after apply and
+   before every Edge deploy and mobile release.
 
 Tests remove `claimed_at`, required tables and constraints; disable RLS and a
 trigger; and add an unsafe policy while leaving `applied.txt` fully populated.

@@ -7,12 +7,18 @@ Production release flow. Keep it boring and repeatable.
   (This is our internal flow — the project doesn't take outside PRs; see
   [CONTRIBUTING.md](CONTRIBUTING.md).)
 - `main` is production. A release is a single PR **develop → main** (no `release/*` branch).
+- Merging into `develop` automatically runs `.github/workflows/migrations.yml`
+  against staging (`supabase-staging`). Merging the release PR into `main`
+  automatically runs `.github/workflows/migrations.yml` against production
+  (`production-schema`) to apply pending SQL migrations and verify the live
+  schema.
 - After merging to `main`, dispatch the protected
   `.github/workflows/supabase-production-deploy.yml` workflow for that exact
-  commit and deploy the static review and public account site with
-  `.github/workflows/cloudflare-pages-review.yml` (`target=production`). Mobile
-  publication is a separate manual run of `.github/workflows/release.yml` after
-  verification.
+  commit (which also idempotently applies any pending migrations before
+  deploying the Edge Functions) and deploy the static review and public account
+  site with `.github/workflows/cloudflare-pages-review.yml` (`target=production`).
+  Mobile publication is a separate manual run of `.github/workflows/release.yml`
+  after verification.
 
 ## Cutting a release
 1. **Bump the version on `develop` first.** Edit `mobile/app.config.js` → `expo.version`
@@ -32,16 +38,28 @@ Production release flow. Keep it boring and repeatable.
    against `main`, even when prepared through a separate PR into `develop`.
    Before opening or marking it ready, verify both and explicitly list the
    release version, user-facing highlights and card verification in its description.
-3. **Apply pending DB migrations to production** (see below) **before opening the
-   release PR.**
+3. **Verify schema contract sync on `develop`.** Whenever a PR adds a SQL
+   migration in `backend/migrations/`, rebuild `backend/schema/contract.json` on
+   disposable PostgreSQL 16 (see [SCHEMA_VERIFICATION.md](docs/SCHEMA_VERIFICATION.md)).
+   Merging into `develop` automatically runs `.github/workflows/migrations.yml`
+   to apply pending migrations to staging (`supabase-staging`).
 4. Open the release PR **develop → main**. It must pass the required
-   **"Migrations applied check"** and get its approval, then merge.
-5. After the merge, dispatch **Deploy Supabase API and worker to production** on
-   the exact current `main` commit and approve its `production-schema` gate.
-   It verifies the actual schema, deploys both Edge Functions, checks that the
-   worker rejects unsigned calls, and checks API `/health`. Keep generation
-   gates unchanged during deployment, then verify the release-specific API,
-   scheduled-job, and client smoke checks. A merge alone does not deploy them.
+   **"Migrations applied check"** (validating strict ordering,
+   `backend/schema/contract.json` SHA-256 parity, and base-branch immutability)
+   and all PR quality gates, get its approval, and merge. No manual SQL execution
+   or `backend/migrations/applied.txt` editing is required before opening the PR.
+5. Merging to `main` automatically triggers **Migrations applied check**
+   (`production-schema` environment), which acquires a PostgreSQL advisory lock,
+   applies any pending migrations in order, reloads the PostgREST schema cache,
+   and runs `schema_check` plus `verify_supabase_cutover_schema`. Approve the
+   `production-schema` environment review gate in GitHub Actions if required.
+   Then dispatch **Deploy Supabase API and worker to production** on the exact
+   current `main` commit and approve its `production-schema` gate. It
+   idempotently verifies/applies pending migrations, verifies the actual schema,
+   deploys both Edge Functions, checks that the worker rejects unsigned calls,
+   and checks API `/health`. Keep generation gates unchanged during deployment,
+   then verify the release-specific API, scheduled-job, and client smoke checks.
+   A merge alone does not deploy the Edge Functions.
 6. Deploy the review and public account website from the same `main` commit by
    running **Deploy Review Site (Cloudflare Pages)**
    (`.github/workflows/cloudflare-pages-review.yml`) with `target=production`
@@ -49,11 +67,13 @@ Production release flow. Keep it boring and repeatable.
    the live reviewer workspace, `/about.html`, `/privacy`, `/privacy.html`,
    `/delete-account`, and `/account` pages; see [admin/README.md](admin/README.md)
    and [docs/REVIEW_DOMAIN_ROLLOUT.md](docs/REVIEW_DOMAIN_ROLLOUT.md).
-7. When the staging app is active, apply the reviewed staging migrations on
-   `develop`, run **Deploy Supabase API and worker to staging**, and record its
-   successful run ID. For a changed `runtimeVersion`, build a compatible **One
-   Concept Staging** APK from the reviewed `develop` commit before Release (EAS
-   Build profile `preview`) and test it beside the production app. While staging
+7. When the staging app is active, staging migrations on `develop` apply
+   automatically on merge via `.github/workflows/migrations.yml` (and
+   idempotently during **Deploy Supabase API and worker to staging**); run
+   **Deploy Supabase API and worker to staging** and record its successful run
+   ID. For a changed `runtimeVersion`, build a compatible **One Concept
+   Staging** APK from the reviewed `develop` commit before Release (EAS Build
+   profile `preview`) and test it beside the production app. While staging
    activation is deferred under #255, leave the staging run ID blank; Release
    skips preview without using production credentials or URLs as substitutes.
 8. Open **GitHub Actions → Release → Run workflow**, select **main**, and enter
@@ -75,24 +95,43 @@ Production release flow. Keep it boring and repeatable.
    Do not merge another release while publication is running. The standalone
    EAS Update workflow publishes preview only; production uses this release path.
 
-## Database migrations — MANUAL, every release
-The deploy does **not** auto-migrate. Files in `backend/migrations/*.sql` must be run
-by hand against the production Supabase DB before deploying code that uses them.
+## Database migrations — automated via GitHub Actions
 
-For each migration not yet applied to prod:
-1. Run it — Supabase → **SQL Editor** (paste the file), or
-   `psql "$DIRECT_URL" -f backend/migrations/<file>` (`DIRECT_URL` = the 5432 session pooler).
-2. Verify the resulting production objects and behavior. Only then add its
-   filename to **`backend/migrations/applied.txt`** on `develop`. Keep already
-   applied SQL immutable. The protected actual-schema check remains required.
+Database migrations in `backend/migrations/*.sql` are validated on pull requests
+and applied automatically to staging and production by
+`backend/tools/apply_migrations.py` via `.github/workflows/migrations.yml` (and
+idempotently before Edge deploys in `supabase-staging-deploy.yml` and
+`supabase-production-deploy.yml`).
 
-`.github/workflows/migrations.yml` fails on `main` and on release PRs if any migration
-isn't listed in `applied.txt`. That required filename check proves only that the
-operator recorded it. The protected production Edge deployment and Release
-schema jobs inspect actual database objects; follow
-[SCHEMA_VERIFICATION.md](docs/SCHEMA_VERIFICATION.md) to configure those gates.
-The Release workflow requires the protected check before publishing. Migrations
-are immutable once applied — never edit an applied file; add a new one.
+- **On pull requests (`develop` and `main`):** the secret-free
+  **Migrations applied check** job validates strict `NNNN_name.sql` ordering,
+  `backend/schema/contract.json` SHA-256 parity, and immutability against the
+  base branch, and posts a step summary listing any new migrations that will
+  auto-apply on merge. PR jobs never receive database credentials.
+- **On merge to `develop` (staging):** every push to `develop` (and manual
+  `workflow_dispatch` with `target=staging`) runs the `supabase-staging`
+  environment job against `zhrulokgngjceqgjkcmw`, idempotently applying any
+  pending migrations in order, reloading the PostgREST schema cache, and
+  running `python -m app.workers.schema_check` (so pending migrations remain
+  eligible even after newer pushes).
+- **On merge to `main` (production):** every merged release PR (and manual
+  `workflow_dispatch` with `target=production`) runs the `production-schema`
+  environment job against `egdszjoesxlccauahmsx`, applying pending migrations
+  under a PostgreSQL session advisory lock, reloading the PostgREST schema
+  cache, and verifying `app.workers.schema_check` and
+  `tools.verify_supabase_cutover_schema`.
+- **Idempotency & safety:** applied migrations are tracked in the private table
+  `app_migrations.applied_migrations` (revoked from `PUBLIC`, `anon`, and
+  `authenticated`) with SHA-256 hashes. Existing staging (`0130+`) and
+  production (`0137+`) databases bootstrap automatically via catalog probes on
+  the first run. Manual `workflow_dispatch` also supports `dry_run=true` to
+  preview pending migrations without modifying the database.
+- **Immutability:** migrations remain immutable once merged — never edit or
+  delete an applied SQL file; add a new numbered migration and regenerate
+  `backend/schema/contract.json` against disposable PostgreSQL 16.
+  `backend/migrations/applied.txt` is retained only as a historical archive
+  through `0137` and no longer needs manual edits. See
+  [SCHEMA_VERIFICATION.md](docs/SCHEMA_VERIFICATION.md) for contract rules.
 
 ## After a JS-only release
 Installed apps update over the air on next launch — no reinstall. The stable APK

@@ -543,6 +543,14 @@ alongside the reviewed application schema.
 `workers/schema_check.py` performs the bounded read-only target check using
 `DIRECT_URL`; `docs/SCHEMA_VERIFICATION.md` covers contract maintenance and
 protected GitHub deployment. No SQL is applied by verification.
+`backend/tools/apply_migrations.py` is the automated, idempotent migration
+runner invoked by `.github/workflows/migrations.yml` (and before Edge deploys in
+`supabase-staging-deploy.yml` and `supabase-production-deploy.yml`). It acquires
+a PostgreSQL session advisory lock, tracks applied files and SHA-256 digests in
+private `app_migrations.applied_migrations` (revoked from `PUBLIC`, `anon`, and
+`authenticated`), safely bootstraps existing staging (`0130+`) and production
+(`0137+`) databases via catalog probes on first run, reloads the PostgREST
+schema cache, and offers a secret-free `--validate-pr` check for pull requests.
 
 `db/models.py` mirrors the SQL schema; migrations are the schema authority.
 The seventeen tables cover profiles, topics, concepts, user topics, daily assignments,
@@ -602,8 +610,9 @@ and the session pooler. Applied migrations must not be rewritten.
   `develop` revision after a matching protected staging deploy run. The public
   config validator rejects cross-project API/Auth pairs before publication.
   `eas-build.yml` is a manual Android build workflow with distinct staging
-  profiles; `supabase-staging-deploy.yml` deploys the current `develop` API and
-  worker through the protected staging environment after schema verification.
+  profiles; `supabase-staging-deploy.yml` idempotently applies pending
+  migrations, verifies the staging schema, and deploys the current `develop`
+  API and worker through the protected `supabase-staging` environment.
 - `release.yml` is manually dispatched on `main` after operator confirmation of
   the deployed backend/worker SHA; its guard rejects missing/mismatched revisions
   and non-main dispatches. Preview OTA requires a supplied successful staging
@@ -614,10 +623,16 @@ and the session pooler. Applied migrations must not be rewritten.
   deploy through a separate protected workflow; follow `RELEASING.md` for ordering.
 - `pr-quality.yml` is the general pull-request gate for `develop` and `main`.
   It runs mobile Node 24 typechecking/tests and backend Ruff F/E9 plus pytest.
-  The backend job installs Podman and fails if its disposable PostgreSQL 16
-  fixture skips, so a green backend result includes database coverage.
-  `migrations.yml` separately checks the applied ledger on `main` and PRs into
-  `main`; trusted main runs use a direct `production-schema` environment job.
+  The backend job installs Podman and `postgresql-client` and fails if its
+  disposable PostgreSQL 16 fixture skips, so a green backend result includes
+  database and migration-runner coverage.
+  `migrations.yml` runs the secret-free `Migrations applied check` on PRs into
+  `develop` and `main` (ordering, `contract.json` SHA-256 sync, and
+  immutability). Trusted pushes/dispatches on `develop` enter the
+  `supabase-staging` environment to auto-apply pending migrations and verify
+  `schema_check`; trusted pushes/dispatches on `main` enter `production-schema`
+  to auto-apply pending migrations and verify `schema_check` plus
+  `verify_supabase_cutover_schema`.
   `release.yml` uses its own direct protected actual-schema job before OTA;
   `production-schema.yml` remains independently dispatchable. `audit.yml` runs dependency audits, Ruff, and TypeScript checks and
   files findings as issues. `cleanup.yml` manages stale issues; Dependabot

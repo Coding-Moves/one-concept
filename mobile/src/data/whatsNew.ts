@@ -24,9 +24,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     version: '1.11.0',
     highlights: [
-      'Fresh One Focus app icon and splash screen across your home screen and account pages.',
-      'Manage your account directly from Profile with permanent in-app account deletion when you need it.',
-      'Reach Coding Moves support directly at contact@codingmoves.com from About and privacy pages.',
+      'Fresh One Concept Open Book app icon, opening animation, and splash screen across your device and account pages.',
+      'Scannable daily lessons with a thumb-friendly completion bar, smoother loading placeholders, and clearer profile and connection controls.',
+      'Manage your account directly from Profile with permanent in-app account deletion, quick privacy policy access, and Coding Moves support.',
     ],
   },
   {

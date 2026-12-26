@@ -90,7 +90,7 @@ Reviewer invitations instead request the exact
 `https://review.oneconcept.codingmoves.com/auth/callback` URL from the
 server **after** the first-party domain and HTTPS are verified. Add it to the
 allowed Redirect URLs and set the API's `EDITORIAL_INVITE_REDIRECT_URL` to that
-value. Retain the old Netlify callback during the transition. The invitation
+value. The invitation
 template does not
 use Supabase's `{{ .SiteURL }}`, which is why its visible copy no longer says
 `localhost:3000`. Keep the Supabase Site URL on the working public learner

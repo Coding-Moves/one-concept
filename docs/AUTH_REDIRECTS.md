@@ -40,8 +40,6 @@ editorial membership; the owner invitation remains a separate guarded flow.
    https://PROJECT.supabase.co/functions/v1/api/reset-password
    https://review.oneconcept.codingmoves.com/account/callback
    https://review.oneconcept.codingmoves.com/auth/callback
-   https://coding-moves-one-concept-review.netlify.app/account/callback
-   https://coding-moves-one-concept-review.netlify.app/auth/callback
    ```
 
 3. After the pages are live, set the **Site URL** fallback to the exact
@@ -52,9 +50,9 @@ editorial membership; the owner invitation remains a separate guarded flow.
 4. Check Expo's **production** `EXPO_PUBLIC_API_BASE_URL` points to the same
    Supabase `api` function, and keep the Supabase Auth URL and publishable key
    matched to that project. Never put a service-role key in mobile or a page.
-5. Complete the first-party hostname rollout in [REVIEW_DOMAIN_ROLLOUT.md](REVIEW_DOMAIN_ROLLOUT.md).
-   Retain the old Netlify allowlist entries during the transition; changing an
-   allowlist does not make an unverified custom hostname work.
+5. Complete the first-party hostname rollout in [REVIEW_DOMAIN_ROLLOUT.md](REVIEW_DOMAIN_ROLLOUT.md)
+   before removing any previously active callback URLs; changing an allowlist
+   does not make an unverified custom hostname work.
 6. Deploy the public web `/account` page and icon before installing the branded
    Auth templates. Confirm its `VITE_SUPABASE_URL` and public key are from the
    same project as the mobile build. For staging, use that staging project's

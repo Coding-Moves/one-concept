@@ -108,7 +108,7 @@ STAGING_0130_PREREQUISITES_SQL = """select (
 
 # Deterministic read-only catalog probes for historical post-0130 migrations so
 # existing staging/production databases bootstrap cleanly on the first automated
-# run without re-applying already installed SQL. Every future migration (>0138)
+# run without re-applying already installed SQL. Every future migration (>0139)
 # is tracked automatically in app_migrations.applied_migrations.
 BOOTSTRAP_PROBES: dict[str, str] = {
     "0131_opt_in_followed_topics.sql": (
@@ -159,6 +159,16 @@ BOOTSTRAP_PROBES: dict[str, str] = {
     "0138_account_deletion.sql": (
         "to_regclass('public.profile_avatar_ops') is not null"
         " and to_regprocedure('public.edge_api_account_deletion_confirm(uuid,uuid)') is not null"
+    ),
+    "0139_repair_owner_reporting_rpcs.sql": (
+        "to_regclass('public.profile_avatar_ops') is not null"
+        " and to_regclass('public.edge_worker_runs_observed_at') is not null"
+        " and position('public.edge_worker_runs' in coalesce("
+        "pg_get_functiondef(to_regprocedure('public.edge_api_editorial_owner_operations(uuid,uuid,text,text,boolean,boolean,boolean,boolean,boolean,boolean,integer)')),"
+        " '')) > 0"
+        " and position('public.edge_worker_runs' in coalesce("
+        "pg_get_functiondef(to_regprocedure('public.edge_api_editorial_owner_events(uuid,uuid,text,date,date,text,text,text,uuid,timestamp with time zone,text,integer)')),"
+        " '')) > 0"
     ),
 }
 

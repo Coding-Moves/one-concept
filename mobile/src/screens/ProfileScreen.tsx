@@ -248,16 +248,16 @@ export function ProfileScreen() {
       </View>
 
       <Text accessibilityRole="header" style={styles.sectionTitle}>Profile & privacy</Text>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EditProfile')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Edit profile</Text><Text style={styles.rowSubtitle}>Name, bio, and avatar</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EditProfile')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Edit profile</Text><Text style={styles.rowSubtitle}>Name, bio, and avatar</Text></View>
         <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('ProfileSharing')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Public profile</Text><Text style={styles.rowSubtitle}>Choose what people can see</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('ProfileSharing')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Public profile</Text><Text style={styles.rowSubtitle}>Choose what people can see</Text></View>
         <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Connections')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Connections</Text><Text style={styles.rowSubtitle}>Requests and people you know</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Connections')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Connections</Text><Text style={styles.rowSubtitle}>Requests and people you know</Text></View>
         <Ionicons name="people-outline" size={22} color={colors.primary} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.sectionTitle}>Your learning</Text>
@@ -291,7 +291,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="bar-chart-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Learning analytics</Text>
             <Text style={styles.rowSubtitle}>Progress, activity, quizzes, and achievements</Text>
           </View>
@@ -307,7 +307,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="layers-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Learning paths</Text>
             <Text style={styles.rowSubtitle}>{completedSubtopics === 0 ? 'Complete a subtopic to unlock optional quizzes' : `${completedSubtopics} of ${subtopics.length} available subtopics complete`}</Text>
           </View>
@@ -323,7 +323,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="sparkles-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Personalize your feed</Text>
             <Text style={styles.rowSubtitle}>
               Following {progress.followedTopics.length} topics
@@ -416,7 +416,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="bookmark-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Saved concepts</Text>
             <Text style={styles.rowSubtitle}>
               {savedCount === 0
@@ -436,7 +436,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="information-circle-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>About</Text>
             <Text style={styles.rowSubtitle}>Version, what this app is, and how it works</Text>
           </View>
@@ -452,7 +452,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="shield-checkmark-outline" size={scaleIcon(20)} color={colors.primary} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Privacy policy</Text>
             <Text style={styles.rowSubtitle}>How One Concept handles and protects your data</Text>
           </View>
@@ -480,7 +480,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="trash-outline" size={scaleIcon(20)} color={colors.danger} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={[styles.rowTitle, { color: colors.danger }]}>Delete account</Text>
             <Text style={styles.rowSubtitle}>Permanently erase your account and learning data</Text>
           </View>
@@ -653,6 +653,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: spacing.sm,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
       padding: spacing.md,
@@ -660,10 +661,15 @@ const createStyles = (colors: ThemeColors) =>
     },
     rowPressed: { backgroundColor: colors.surfaceSubtle },
     rowLeft: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      flexShrink: 1,
+    },
+    rowCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     rowTitle: {
       fontSize: scaleFont(15),

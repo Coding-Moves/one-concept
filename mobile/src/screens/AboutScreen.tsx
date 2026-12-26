@@ -21,14 +21,15 @@ const HOW_IT_WORKS = [
 
 const GITHUB_ORG = 'https://github.com/Coding-Moves';
 const CODING_MOVES_PRODUCT_URL = 'https://codingmoves.com/product';
-const REVIEW_INFO_URL = `${(process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').replace(/\/$/, '')}/about.html`;
+const DEFAULT_PUBLIC_SITE_URL = 'https://review.oneconcept.codingmoves.com';
+const REVIEW_INFO_URL = `${(process.env.EXPO_PUBLIC_WEB_BASE_URL || DEFAULT_PUBLIC_SITE_URL).replace(/\/$/, '')}/about.html`;
 const PORTFOLIO_URL = 'https://muawiya-contact.github.io/muawiya-portfolio/';
 const ISSUES_URL = 'https://github.com/Coding-Moves/one-concept/issues/new';
 const FEEDBACK_EMAIL = SUPPORT_EMAIL;
 
 function privacyUrl(): string {
   return authLandingUrl('privacy', API_BASE_URL)
-    ?? 'https://github.com/Coding-Moves/one-concept/blob/develop/backend/app/privacy.py';
+    ?? `${DEFAULT_PUBLIC_SITE_URL}/privacy`;
 }
 
 /**

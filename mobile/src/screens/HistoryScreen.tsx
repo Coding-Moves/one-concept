@@ -121,9 +121,7 @@ export function HistoryScreen() {
               <SkeletonRow />
               <SkeletonRow />
             </View>
-          ) : history.failed ? (
-            <UnavailableState offline={!online} error={history.failure} message="Connect to load your learning history on this device." onRetry={history.loadMore} />
-          ) : query.trim() ? (
+          ) : query.trim() && history.records.length > 0 ? (
             <Surface tone="subtle" style={styles.noMatchCard}>
               <View style={styles.noMatchIcon}>
                 <Ionicons name="search-outline" size={scaleIcon(22)} color={colors.primary} />
@@ -149,15 +147,17 @@ export function HistoryScreen() {
                     disabled={history.loading}
                     style={({ pressed }) => [styles.emptyActionSecondary, pressed && { opacity: 0.75 }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Load older lessons"
+                    accessibilityLabel={history.failed ? 'Retry older lessons' : 'Load older lessons'}
                   >
                     <Text style={styles.emptyActionSecondaryText}>
-                      {history.loading ? 'Loading…' : 'Load older lessons'}
+                      {history.loading ? 'Loading…' : history.failed ? 'Retry older lessons' : 'Load older lessons'}
                     </Text>
                   </Pressable>
                 ) : null}
               </View>
             </Surface>
+          ) : history.failed ? (
+            <UnavailableState offline={!online} error={history.failure} message="Connect to load your learning history on this device." onRetry={history.loadMore} />
           ) : !online && !progress.stats ? (
             <UnavailableState offline message="Connect to load your learning history on this device." onRetry={refresh} />
           ) : (

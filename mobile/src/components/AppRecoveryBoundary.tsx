@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Appearance, Pressable, StyleSheet, Text, View } from 'react-native';
 import { contactSupport } from './support';
 
-interface Props { children: ReactNode }
+interface Props { children: ReactNode; dark?: boolean }
 interface State { failed: boolean }
 
 /** Last-resort UI for render errors. Async request failures use screen recovery states. */
@@ -20,7 +20,7 @@ export class AppRecoveryBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    const dark = Appearance.getColorScheme() === 'dark';
+    const dark = this.props.dark ?? Appearance.getColorScheme() === 'dark';
     return (
       <View accessibilityRole="alert" style={[styles.screen, dark && styles.screenDark]}>
         <View accessible={false} style={[styles.artwork, dark && styles.artworkDark]}>

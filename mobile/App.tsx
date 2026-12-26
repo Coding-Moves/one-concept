@@ -156,7 +156,7 @@ function ThemedApp({ launching }: { launching: boolean }) {
       <SyncStatusBanner />
       <PublicProfileLink paused={launching} />
       <View style={{ flex: 1 }}>
-        <AppRecoveryBoundary key={session.user.id}>
+        <AppRecoveryBoundary key={session.user.id} dark={mode === 'dark'}>
           <NavigationContainer key={session.user.id} ref={navigationRef} onReady={() => setReadyAccount(session.user.id)} theme={navigationTheme}>
             <WeeklyQuizNotificationNavigator ready={readyAccount === session.user.id} onOpen={openWeeklyQuiz} />
             <RootStack.Navigator screenOptions={{ headerShown: false }}>

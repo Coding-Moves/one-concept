@@ -264,10 +264,10 @@ function AccountConnections({ userId }: { userId: string }) {
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                   <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                    {destructiveButton('Remove Connection', 'person-remove-outline', () => setConfirm({ id: item.id, displayName: item.display_name, kind: 'remove' }), busy)}
+                    {destructiveButton('Remove Connection', 'person-remove-outline', () => setConfirm({ id: item.id, displayName: item.display_name, kind: 'remove' }))}
                   </View>
                   <View style={{ flexGrow: 1, flexBasis: 130 }}>
-                    {destructiveButton('Block Learner', 'ban-outline', () => setConfirm({ id: item.id, displayName: item.display_name, kind: 'block' }), busy)}
+                    {destructiveButton('Block Learner', 'ban-outline', () => setConfirm({ id: item.id, displayName: item.display_name, kind: 'block' }))}
                   </View>
                 </View>
               </View>

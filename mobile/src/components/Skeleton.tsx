@@ -42,11 +42,13 @@ export function FadeInView({ children, style }: { children: ReactNode; style?: S
       opacity.setValue(1);
       return;
     }
-    Animated.timing(opacity, {
+    const animation = Animated.timing(opacity, {
       toValue: 1,
       duration: motion.standard,
       useNativeDriver: true,
-    }).start();
+    });
+    animation.start();
+    return () => animation.stop();
   }, [opacity, reducedMotion]);
 
   return <Animated.View style={[style, { opacity }]}>{children}</Animated.View>;

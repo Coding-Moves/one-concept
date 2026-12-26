@@ -45,7 +45,7 @@ function emphasizeKeyTerm(sentence: string): string {
 
   // 1. Colon lead-in ("Key term: explanation...")
   const colonMatch = /^([^:]{2,48}):(\s+.+)$/.exec(sentence);
-  if (colonMatch && !colonMatch[1].includes('`') && !colonMatch[1].includes('http')) {
+  if (colonMatch && !/[`*_[\]]/.test(colonMatch[1]) && !colonMatch[1].includes('http')) {
     return `**${colonMatch[1].trim()}:**${colonMatch[2]}`;
   }
 
@@ -65,7 +65,7 @@ function emphasizeKeyTerm(sentence: string): string {
 
   // 3. Em-dash or introductory clause ("Statelessness — ...", "On Linux, ...")
   const dashMatch = /^([^—–]{3,38})(\s+[—–]\s+.+)$/.exec(sentence);
-  if (dashMatch && !dashMatch[1].includes('`')) {
+  if (dashMatch && !/[`*_[\]]/.test(dashMatch[1])) {
     return `**${dashMatch[1].trim()}**${dashMatch[2]}`;
   }
 

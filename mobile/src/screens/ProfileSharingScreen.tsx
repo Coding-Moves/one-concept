@@ -71,6 +71,7 @@ export function ProfileSharingScreen() {
   const presentation = useRef(0);
   const awardsRef = useRef(awards);
   awardsRef.current = awards;
+  const awardsLoadedRef = useRef(Boolean(initialCache));
   const dirtyRef = useRef(false);
   dirtyRef.current = JSON.stringify(draft) !== JSON.stringify(saved);
 
@@ -102,10 +103,15 @@ export function ProfileSharingScreen() {
       }
       const settings = settingsResult.value;
       const awardsLoaded = awardsResult.status === 'fulfilled';
+      if (awardsLoaded) awardsLoadedRef.current = true;
       const earnedAwards = awardsLoaded
         ? awardsResult.value.items.filter(award => award.earned_on)
         : awardsRef.current;
-      setCachedSharing(userId, { settings, awards: earnedAwards }, cacheEpoch);
+      // Avoid priming a cold cache with an empty awards list when awards failed
+      // to load; otherwise revisiting the screen would suppress the fallback notice.
+      if (awardsLoadedRef.current) {
+        setCachedSharing(userId, { settings, awards: earnedAwards }, cacheEpoch);
+      }
       animateLayout(reducedMotion);
       setSaved(settings);
       if (!background || !dirtyRef.current) {
@@ -137,6 +143,7 @@ export function ProfileSharingScreen() {
     setSaved(cached?.settings ?? null);
     setDraft(cached?.settings ?? null);
     setAwards(cached?.awards ?? []);
+    awardsLoadedRef.current = Boolean(cached);
     setAwardsFailed(false);
     setMoreChoicesOpen(Boolean(cached && (cached.settings.show_streak || cached.settings.show_learning || cached.settings.achievement_codes.length)));
     setPreview(null);
@@ -161,7 +168,9 @@ export function ProfileSharingScreen() {
     try {
       const result = await putSharing(userId, { ...(enabled ? draft : saved ?? draft), enabled });
       if (active.current && owner.current === userId && operation.current === currentOperation) {
-        setCachedSharing(userId, { settings: result, awards }, cacheEpoch);
+        if (awardsLoadedRef.current) {
+          setCachedSharing(userId, { settings: result, awards: awardsRef.current }, cacheEpoch);
+        }
         animateLayout(reducedMotion);
         setSaved(result);
         setDraft(result);
@@ -196,7 +205,9 @@ export function ProfileSharingScreen() {
     try {
       const current = await getSharing(userId);
       if (!active.current || owner.current !== userId || operation.current !== currentOperation) return;
-      setCachedSharing(userId, { settings: current, awards: awardsRef.current }, cacheEpoch);
+      if (awardsLoadedRef.current) {
+        setCachedSharing(userId, { settings: current, awards: awardsRef.current }, cacheEpoch);
+      }
       setSaved(current);
       setDraft(current);
       if (!current.enabled || !current.public_path) {
@@ -322,7 +333,7 @@ export function ProfileSharingScreen() {
           {action('Keep sharing', () => { animateLayout(reducedMotion); setConfirmingTurnOff(false); })}
         </View> : action('Turn off sharing', () => { animateLayout(reducedMotion); setConfirmingTurnOff(true); })}
       </View> : <View style={{ gap: 10 }}>
-        {action('Preview before publishing', () => setReviewing(true), true)}
+        {action('Preview before publishing', () => setReviewing(true), true, busy || !online || !settings)}
       </View>}
       {message ? <View style={{ gap: 8, padding: 14, borderRadius: 14, backgroundColor: colors.surface }}>
         <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{message}</Text>

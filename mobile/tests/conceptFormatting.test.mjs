@@ -39,3 +39,13 @@ test('does not split on abbreviations or inline code periods', () => {
   assert.ok(lines[0].includes('e.g. descriptor 0'));
   assert.ok(lines[0].includes('`fs.read()`'));
 });
+
+test('does not wrap lead-ins containing inline Markdown syntax in extra bold markers', () => {
+  const dense =
+    'See *emphasis*: this sentence keeps existing Markdown intact instead of nesting markers. Another sentence explains how [RFC 9110](https://example.com) — describes HTTP semantics safely. A third sentence ensures the paragraph exceeds the scannable threshold cleanly.';
+  const formatted = formatScannableSummary(dense);
+  const lines = formatted.split('\n');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].startsWith('- See *emphasis*:'), true);
+  assert.equal(lines[1].includes('**[RFC 9110]'), false);
+});

@@ -3,9 +3,9 @@
 # - pull_request (develop, main): runs the secret-free "Migrations applied check"
 #   job to validate migration ordering, backend/schema/contract.json SHA-256
 #   parity, and immutability of existing SQL files.
-# - push to develop (when migrations/schema/runner change) or workflow_dispatch
-#   (target=staging on develop): applies pending migrations to staging inside
-#   the protected `supabase-staging` environment and verifies the actual schema.
+# - push to develop or workflow_dispatch (target=staging on develop): applies
+#   pending migrations to staging inside the `supabase-staging` environment and
+#   verifies the actual schema.
 # - push to main (every merged release PR) or workflow_dispatch
 #   (target=production on main): applies pending migrations to production inside
 #   the protected `production-schema` environment and verifies the actual schema
@@ -44,8 +44,6 @@ jobs:
     name: Migrations applied check
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      staging_changed: ${{ steps.detect.outputs.staging_changed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,54 +84,12 @@ jobs:
               --step-summary
           fi
 
-      - name: Detect staging migration trigger on develop
-        id: detect
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          TARGET: ${{ inputs.target }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$TARGET" = "staging" ]; then
-            echo "staging_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$EVENT_NAME" != "push" ] || [ "$GITHUB_REF" != "refs/heads/develop" ]; then
-            echo "staging_changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            echo "staging_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$BEFORE_SHA" || {
-              echo "staging_changed=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            }
-          fi
-          if ! changed=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
-            backend/migrations \
-            backend/schema/contract.json \
-            backend/app/db/schema.py \
-            backend/tools/apply_migrations.py \
-            .github/workflows/migrations.yml); then
-            echo "staging_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -n "$changed" ]; then
-            echo "staging_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "staging_changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
   migrate-staging:
     name: Apply and verify staging migrations
     needs: check
     if: >-
       github.ref == 'refs/heads/develop' &&
-      ((github.event_name == 'push' && needs.check.outputs.staging_changed == 'true') ||
+      (github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' && inputs.target == 'staging'))
     runs-on: ubuntu-latest
     timeout-minutes: 15

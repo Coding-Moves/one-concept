@@ -13,6 +13,7 @@ import { clearDailyCache } from './dailyApi';
 import { conceptCache } from './conceptApi';
 import { clearNotificationPrefsCache } from './notifications';
 import { clearProfilePhotoPick } from './profilePhotoPicker';
+import { clearSharingCache } from './profileSharing';
 import { clearServerStateCache } from './remoteProgressRepository';
 import { historyPageCache } from './historyApi';
 import { savedCollectionCache } from './savedApi';
@@ -20,6 +21,7 @@ import { clearTopicsCache } from './topicsApi';
 
 export async function clearAccountCaches(): Promise<void> {
   invalidateAccountRequests();
+  clearSharingCache();
   await Promise.all([
     achievementCache.clear(),
     clearServerStateCache(),

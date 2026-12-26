@@ -25,7 +25,20 @@ test("review privacy policy opens the published learner privacy page", async ({ 
   await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
 });
 
-test("Netlify confirmation stays neutral until an Auth redirect and clears its session", async ({ page }) => {
+test("public account deletion page explains in-app and email deletion steps", async ({ page }) => {
+  const html = await readFile(resolve("public/delete-account/index.html"), "utf8");
+  await page.route("**/delete-account", route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto("/delete-account");
+  await expect(page).toHaveTitle("One Concept — Delete Your Account");
+  await expect(page.getByRole("heading", { name: "Delete your One Concept account" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Coding Moves");
+  await expect(page.locator("main")).toContainText("DELETE");
+  await expect(page.getByRole("link", { name: "Request deletion by email" }))
+    .toHaveAttribute("href", /^mailto:contact@codingmoves\.com\?/);
+  await expect(page.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+});
+
+test("hosted confirmation stays neutral until an Auth redirect and clears its session", async ({ page }) => {
   const html = await readFile(resolve("public/confirmed/index.html"), "utf8");
   await page.route("**/confirmed", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto("/confirmed");
@@ -44,7 +57,7 @@ test("Netlify confirmation stays neutral until an Auth redirect and clears its s
   await expect(page).toHaveURL(/\/confirmed$/);
 });
 
-test("Netlify confirmation forwards a recovery session through the legacy reset link to the account page", async ({ page }) => {
+test("hosted confirmation forwards a recovery session through the legacy reset link to the account page", async ({ page }) => {
   const html = await readFile(resolve("public/confirmed/index.html"), "utf8");
   const reset = await readFile(resolve("public/reset-password/index.html"), "utf8");
   await page.route("**/confirmed", route => route.fulfill({ contentType: "text/html", body: html }));

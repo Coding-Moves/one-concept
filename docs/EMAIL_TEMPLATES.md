@@ -30,11 +30,12 @@ stores their reviewed source; it does not synchronize production settings.
 | Reset password | `Reset your password — One Concept` | [reset-password.html](../backend/email-templates/reset-password.html) |
 | Password changed (Security) | `Your password was changed — One Concept` | [password-changed.html](../backend/email-templates/password-changed.html) |
 
-The [app icon](../mobile/assets/icon.png) is the source for the public
-`/one-concept-icon.png` asset. Each HTML template loads it from the public
-review site while retaining a text wordmark when an email client blocks images.
-Deploy that asset before installing the templates. The image is public and
-contains no personal data or authentication token.
+The [Open Book master asset](../brand/one-concept/open-book-master.svg) is
+exported to the public `/one-concept-icon.png` image used by these templates.
+Each HTML template loads that image from the public review site while retaining
+a text wordmark when an email client blocks images. Deploy the review site
+before installing the templates. The image is public and contains no personal
+data or authentication token.
 The **Coding Moves** text in the byline links to the
 [Coding Moves products page](https://codingmoves.com/products/) in
 these four Auth templates and both editorial email HTML sources. The brand link
@@ -89,7 +90,7 @@ Reviewer invitations instead request the exact
 `https://review.oneconcept.codingmoves.com/auth/callback` URL from the
 server **after** the first-party domain and HTTPS are verified. Add it to the
 allowed Redirect URLs and set the API's `EDITORIAL_INVITE_REDIRECT_URL` to that
-value. Retain the old Netlify callback during the transition. The invitation
+value. The invitation
 template does not
 use Supabase's `{{ .SiteURL }}`, which is why its visible copy no longer says
 `localhost:3000`. Keep the Supabase Site URL on the working public learner

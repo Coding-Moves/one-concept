@@ -3,9 +3,11 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { useMemo } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { Surface } from '../components/Surface';
+import { SUPPORT_EMAIL } from '../components/support';
 import { API_BASE_URL } from '../api/client';
 import { authLandingUrl } from '../services/authRedirect';
 import { scaleIcon, scaleFont, radius, spacing, ThemeColors, typography } from '../theme';
@@ -18,14 +20,16 @@ const HOW_IT_WORKS = [
 ];
 
 const GITHUB_ORG = 'https://github.com/Coding-Moves';
-const REVIEW_INFO_URL = `${(process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').replace(/\/$/, '')}/about.html`;
+const CODING_MOVES_PRODUCT_URL = 'https://codingmoves.com/product';
+const DEFAULT_PUBLIC_SITE_URL = 'https://review.oneconcept.codingmoves.com';
+const REVIEW_INFO_URL = `${(process.env.EXPO_PUBLIC_WEB_BASE_URL || DEFAULT_PUBLIC_SITE_URL).replace(/\/$/, '')}/about.html`;
 const PORTFOLIO_URL = 'https://muawiya-contact.github.io/muawiya-portfolio/';
 const ISSUES_URL = 'https://github.com/Coding-Moves/one-concept/issues/new';
-const FEEDBACK_EMAIL = 'contactmuawia@gmail.com';
+const FEEDBACK_EMAIL = SUPPORT_EMAIL;
 
 function privacyUrl(): string {
   return authLandingUrl('privacy', API_BASE_URL)
-    ?? 'https://github.com/Coding-Moves/one-concept/blob/develop/backend/app/privacy.py';
+    ?? `${DEFAULT_PUBLIC_SITE_URL}/privacy`;
 }
 
 /**
@@ -69,9 +73,7 @@ export function AboutScreen() {
       />
 
       <View style={styles.hero}>
-        <View style={styles.badge}>
-          <Ionicons name="bulb" size={scaleIcon(30)} color={colors.primary} />
-        </View>
+        <Image source={require('../../assets/icon.png')} style={styles.badge} accessibilityIgnoresInvertColors />
         <Text style={styles.appName}>{Constants.expoConfig?.name ?? 'One Concept'}</Text>
         <Text style={styles.version}>Version {version}</Text>
       </View>
@@ -100,6 +102,29 @@ export function AboutScreen() {
           <Ionicons name="chevron-forward" size={scaleIcon(18)} color={colors.textMuted} />
         </Pressable>
       </View>
+
+      <Text style={styles.sectionTitle}>Coding Moves</Text>
+      <Surface style={styles.productCard}>
+        <Text style={styles.productBody}>
+          One Concept is built by{' '}
+          <Text style={styles.productBrand}>Coding Moves</Text> — crafting focused
+          learning tools and software products for developers and curious minds.
+        </Text>
+        <Pressable
+          onPress={() => openURL(CODING_MOVES_PRODUCT_URL, CODING_MOVES_PRODUCT_URL)}
+          style={({ pressed }) => [styles.productLinkRow, pressed && { opacity: 0.72 }]}
+          accessibilityRole="link"
+          accessibilityLabel="Explore Coding Moves products"
+          accessibilityHint="Opens codingmoves.com/product in your browser"
+        >
+          <Ionicons name="globe-outline" size={scaleIcon(18)} color={colors.primary} style={styles.itemIcon} />
+          <View style={styles.productLinkCopy}>
+            <Text style={styles.actionText}>Explore Coding Moves products</Text>
+            <Text style={styles.productLinkUrl}>codingmoves.com/product</Text>
+          </View>
+          <Ionicons name="open-outline" size={scaleIcon(18)} color={colors.textMuted} />
+        </Pressable>
+      </Surface>
 
       <Text style={styles.sectionTitle}>Feedback &amp; support</Text>
       <View style={styles.list}>
@@ -163,9 +188,6 @@ const createStyles = (colors: ThemeColors) =>
       width: 64,
       height: 64,
       borderRadius: radius.lg,
-      backgroundColor: colors.categoryChip,
-      alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: spacing.sm,
     },
     appName: { ...typography.title, fontSize: scaleFont(26), color: colors.text },
@@ -194,6 +216,37 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
       padding: spacing.md,
+    },
+    productCard: {
+      gap: spacing.md,
+      marginBottom: spacing.xl,
+    },
+    productBody: {
+      fontSize: scaleFont(15),
+      lineHeight: scaleFont(22),
+      color: colors.textSecondary,
+    },
+    productBrand: {
+      fontWeight: '700',
+      color: colors.text,
+    },
+    productLinkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 48,
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    productLinkCopy: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    productLinkUrl: {
+      fontSize: scaleFont(12),
+      color: colors.textMuted,
     },
     pressed: { backgroundColor: colors.surfaceSubtle },
     actionText: { flex: 1, fontSize: scaleFont(15), fontWeight: '600', color: colors.text },

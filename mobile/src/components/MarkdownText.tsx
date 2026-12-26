@@ -100,7 +100,8 @@ export function MarkdownText({ value, style, inline = false, interactiveLinks = 
         case 'blockquote_open': return <View key={key} style={{ borderLeftWidth: 3, borderLeftColor: colors.primary, paddingLeft: 12, marginBottom: 8 }}>{renderBlock(node.children)}</View>;
         case 'bullet_list_open': case 'ordered_list_open': {
           const start = Number(node.attrs?.find(([name]) => name === 'start')?.[1] ?? 1);
-          return <View key={key} style={{ marginBottom: 8 }}>{node.children.map((item, itemIndex) => <View key={itemIndex} style={{ flexDirection: 'row', alignItems: 'flex-start' }}><Text style={[base, { width: 28 }]}>{node.type === 'ordered_list_open' ? `${start + itemIndex}.` : '•'}</Text><View style={{ flex: 1 }}>{renderBlock(item.children)}</View></View>)}</View>;
+          const ordered = node.type === 'ordered_list_open';
+          return <View key={key} style={{ marginBottom: 4, gap: 6 }}>{node.children.map((item, itemIndex) => <View key={itemIndex} style={{ flexDirection: 'row', alignItems: 'flex-start' }}><Text style={[base, { width: ordered ? 26 : 18, color: ordered ? colors.textSecondary : colors.primary, fontWeight: '700' }]}>{ordered ? `${start + itemIndex}.` : '•'}</Text><View style={{ flex: 1, minWidth: 0 }}>{renderBlock(item.children)}</View></View>)}</View>;
         }
         case 'table_open': return <View key={key} style={{ marginBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.textMuted }}>{renderBlock(node.children)}</View>;
         case 'tr_open': return <View key={key} style={{ flexDirection: 'row' }}>{renderBlock(node.children)}</View>;

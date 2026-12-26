@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { MarkdownText } from '../components/MarkdownText';
-import { SkeletonBlock } from '../components/Skeleton';
+import { FadeInView, SkeletonAnalytics } from '../components/Skeleton';
 import { Surface } from '../components/Surface';
 import { UnavailableState } from '../components/UnavailableState';
 import { useAuth } from '../context/AuthContext';
@@ -74,16 +74,13 @@ export function AnalyticsScreen() {
         </View>
       </View>
 
-      {loading ? <>
-        <SkeletonBlock style={{ height: 96, borderRadius: radius.lg }} />
-        <SkeletonBlock style={{ height: 200, borderRadius: radius.lg }} />
-      </> : null}
+      {loading ? <SkeletonAnalytics /> : null}
 
       {!loading && !analytics && error ? (
         <UnavailableState offline={!online} error={error} message="Connect to load your learning analytics." onRetry={load} />
       ) : null}
 
-      {!loading && analytics ? <>
+      {!loading && analytics ? <FadeInView style={styles.sectionStack}>
         <View style={styles.metrics}>
           <Metric label="Concepts learned" value={analytics.total_concepts} />
           <Metric label="Reviews completed" value={analytics.total_reviews} />
@@ -144,7 +141,7 @@ export function AnalyticsScreen() {
             </View>)}
           </> : null}
         </Surface>
-      </> : null}
+      </FadeInView> : null}
     </ScrollView>
   );
 }
@@ -166,6 +163,7 @@ const styles = StyleSheet.create({
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
+  sectionStack: { gap: spacing.lg },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
   back: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },

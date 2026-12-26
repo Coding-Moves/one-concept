@@ -136,7 +136,9 @@
     "0134_editorial_reviewer_removal.sql": "0dd9748ce7b6b9e9f754d1f0f7071b47418c0d9ab4aa71fe1a6b3452df4bd2be",
     "0135_optional_authenticator_email_copy.sql": "4001debc2422f6a2496f2c3805ba2ec6508a65a3ae9fbc4472252a283edcbda3",
     "0136_editorial_reinvite_unconfirmed.sql": "d91f5247c4d0395a744255a2985ed14a31d0f4f22663a3e40a950492851780fa",
-    "0137_editorial_queue_current_versions.sql": "052cf96ba439cf3e06e19f20f38cc4c44bc4ef8d3574644a903a91c538b02ac8"
+    "0137_editorial_queue_current_versions.sql": "052cf96ba439cf3e06e19f20f38cc4c44bc4ef8d3574644a903a91c538b02ac8",
+    "0138_account_deletion.sql": "dfe22e43b7648637b5a8d01d6e307d5f8aa048886a7a547ca1f61e2710dc2627",
+    "0139_repair_owner_reporting_rpcs.sql": "69cc74702239ac7b06a4eb2e7cd3b8b08efb262387d189ee20c24307b03d771f"
   },
   "schema": {
     "columns": {
@@ -1730,6 +1732,30 @@
         "not_null": true,
         "type": "text"
       },
+      "profile_avatar_ops.expires_at": {
+        "default": null,
+        "identity": "",
+        "not_null": true,
+        "type": "timestamp with time zone"
+      },
+      "profile_avatar_ops.id": {
+        "default": null,
+        "identity": "",
+        "not_null": true,
+        "type": "uuid"
+      },
+      "profile_avatar_ops.kind": {
+        "default": null,
+        "identity": "",
+        "not_null": true,
+        "type": "text"
+      },
+      "profile_avatar_ops.user_id": {
+        "default": null,
+        "identity": "",
+        "not_null": true,
+        "type": "uuid"
+      },
       "profile_connections.created_at": {
         "default": "now()",
         "identity": "",
@@ -2928,6 +2954,18 @@
         "definition": "CHECK ((severity = ANY (ARRAY['info'::text, 'error'::text])))",
         "validated": true
       },
+      "profile_avatar_ops.profile_avatar_ops_kind_check": {
+        "definition": "CHECK ((kind = ANY (ARRAY['upload'::text, 'delete'::text])))",
+        "validated": true
+      },
+      "profile_avatar_ops.profile_avatar_ops_pkey": {
+        "definition": "PRIMARY KEY (id)",
+        "validated": true
+      },
+      "profile_avatar_ops.profile_avatar_ops_user_id_fkey": {
+        "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+        "validated": true
+      },
       "profile_connections.profile_connections_check": {
         "definition": "CHECK ((source_user_id <> target_user_id))",
         "validated": true
@@ -3009,11 +3047,11 @@
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_quiz_id_fkey": {
-        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.subtopic_quizzes(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.subtopic_quizzes(id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_quiz_owner_fkey": {
-        "definition": "FOREIGN KEY (quiz_id, user_id) REFERENCES public.subtopic_quizzes(id, user_id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id, user_id) REFERENCES public.subtopic_quizzes(id, user_id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quiz_attempts.subtopic_quiz_attempts_user_id_fkey": {
@@ -3021,7 +3059,7 @@
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_completion_owner_fkey": {
-        "definition": "FOREIGN KEY (subtopic_completion_id, user_id) REFERENCES public.user_subtopic_completions(id, user_id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (subtopic_completion_id, user_id) REFERENCES public.user_subtopic_completions(id, user_id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_id_user_id_key": {
@@ -3037,7 +3075,7 @@
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_subtopic_completion_id_fkey": {
-        "definition": "FOREIGN KEY (subtopic_completion_id) REFERENCES public.user_subtopic_completions(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (subtopic_completion_id) REFERENCES public.user_subtopic_completions(id) ON DELETE CASCADE",
         "validated": true
       },
       "subtopic_quizzes.subtopic_quizzes_user_id_fkey": {
@@ -3169,7 +3207,7 @@
         "validated": true
       },
       "weekly_quiz_attempts.weekly_quiz_attempts_quiz_id_fkey": {
-        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.weekly_quizzes(id) ON DELETE RESTRICT",
+        "definition": "FOREIGN KEY (quiz_id) REFERENCES public.weekly_quizzes(id) ON DELETE CASCADE",
         "validated": true
       },
       "weekly_quiz_attempts.weekly_quiz_attempts_user_id_fkey": {
@@ -3213,11 +3251,23 @@
       "capture_editorial_notification": {
         "definition": "CREATE OR REPLACE FUNCTION public.capture_editorial_notification()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\ndeclare changed boolean; hours integer;\nbegin\n  changed := TG_OP='INSERT';\n  if TG_OP='UPDATE' then\n    changed := new.assigned_to is distinct from old.assigned_to\n      or new.review_due_at is distinct from old.review_due_at\n      or (new.status in ('draft','pending_review')) <> (old.status in ('draft','pending_review'));\n  end if;\n  if changed then\n    new.notification_epoch := coalesce(new.notification_epoch,0)+1;\n    if new.assigned_to is not null and new.status in ('draft','pending_review') then\n      new.review_assigned_at := statement_timestamp();\n      if new.review_due_at is null then\n        select deadline_hours into hours from public.editorial_notification_policy;\n        new.review_due_at := statement_timestamp() + make_interval(hours=>hours);\n      end if;\n    end if;\n  end if;\n  return new;\nend $function$\n"
       },
+      "edge_api_account_deletion_begin": {
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_account_deletion_begin(p_user_id uuid, p_op_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_avatar_ref text;\nbegin\n  if p_user_id is null or p_op_id is null then\n    return jsonb_build_object('error', 'invalid');\n  end if;\n  perform pg_catalog.pg_advisory_xact_lock(\n    pg_catalog.hashtextextended('profile_avatar_ops:' || p_user_id::text, 0)\n  );\n  if not exists (select 1 from auth.users where id = p_user_id) then\n    return jsonb_build_object('error', 'not_found');\n  end if;\n  select avatar_url into v_avatar_ref\n    from public.profiles\n   where id = p_user_id\n     for update;\n  if exists (select 1 from public.editorial_memberships where user_id = p_user_id)\n     or exists (select 1 from public.editorial_legacy_batches where requested_by = p_user_id) then\n    return jsonb_build_object('allowed', false, 'reason', 'editorial_account');\n  end if;\n  delete from public.profile_avatar_ops\n   where user_id = p_user_id\n     and expires_at <= pg_catalog.clock_timestamp();\n  if exists (\n    select 1 from public.profile_avatar_ops\n     where user_id = p_user_id\n       and kind = 'upload'\n  ) then\n    return jsonb_build_object('allowed', false, 'reason', 'avatar_write_in_progress');\n  end if;\n  if exists (\n    select 1 from public.profile_avatar_ops\n     where user_id = p_user_id\n       and kind = 'delete'\n  ) then\n    return jsonb_build_object('allowed', false, 'reason', 'deletion_in_progress');\n  end if;\n  insert into public.profile_avatar_ops (id, user_id, kind, expires_at)\n  values (p_op_id, p_user_id, 'delete', pg_catalog.clock_timestamp() + interval '120 seconds')\n  on conflict (id) do nothing;\n  if not found then\n    return jsonb_build_object('error', 'invalid');\n  end if;\n  return jsonb_build_object('allowed', true, 'avatar_ref', v_avatar_ref);\nend;\n$function$\n"
+      },
+      "edge_api_account_deletion_confirm": {
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_account_deletion_confirm(p_user_id uuid, p_op_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if p_user_id is null or p_op_id is null then\n    return jsonb_build_object('ok', false, 'reason', 'invalid');\n  end if;\n  perform pg_catalog.pg_advisory_xact_lock(\n    pg_catalog.hashtextextended('profile_avatar_ops:' || p_user_id::text, 0)\n  );\n  perform 1 from public.profiles where id = p_user_id for update;\n  if exists (select 1 from public.editorial_memberships where user_id = p_user_id)\n     or exists (select 1 from public.editorial_legacy_batches where requested_by = p_user_id) then\n    delete from public.profile_avatar_ops\n     where id = p_op_id and user_id = p_user_id;\n    return jsonb_build_object('ok', false, 'reason', 'editorial_account');\n  end if;\n  delete from public.profile_avatar_ops\n   where user_id = p_user_id\n     and expires_at <= pg_catalog.clock_timestamp();\n  if exists (\n    select 1 from public.profile_avatar_ops\n     where user_id = p_user_id\n       and kind = 'upload'\n  ) then\n    return jsonb_build_object('ok', false, 'reason', 'avatar_write_in_progress');\n  end if;\n  update public.profile_avatar_ops\n     set expires_at = pg_catalog.clock_timestamp() + interval '60 seconds'\n   where id = p_op_id\n     and user_id = p_user_id\n     and kind = 'delete'\n     and expires_at > pg_catalog.clock_timestamp();\n  if not found then\n    return jsonb_build_object('ok', false, 'reason', 'lease_expired');\n  end if;\n  return jsonb_build_object('ok', true);\nend;\n$function$\n"
+      },
       "edge_api_achievements": {
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_achievements(p_user_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_stats jsonb;\n  v_existing text[];\n  v_items jsonb;\nbegin\n  -- Match first-request bootstrap without creating a daily assignment.\n  insert into public.profiles(id, display_name)\n  select p_user_id, split_part(u.email, '@', 1)\n    from auth.users u where u.id = p_user_id\n  on conflict(id) do nothing;\n  insert into public.notification_preferences(user_id) values (p_user_id)\n  on conflict(user_id) do nothing;\n  perform id from public.profiles where id = p_user_id for update;\n  if not found then return null; end if;\n\n  select coalesce(array_agg(achievement_code), '{}'::text[]) into v_existing\n    from public.user_achievements where user_id = p_user_id;\n  perform public.edge_api_award_eligible(p_user_id);\n  -- Awards discovered on collection are historical reconciliation, not a new tap.\n  update public.user_achievements set source = 'history'\n   where user_id = p_user_id and not (achievement_code = any(v_existing));\n  v_stats := public.edge_api_stats(p_user_id);\n\n  with counts as (\n    select 'completed_concepts'::text as metric, count(*)::integer as value\n      from public.user_concept_completions where user_id = p_user_id\n    union all\n    select 'completed_reviews', count(*)::integer from public.daily_reviews\n      where user_id = p_user_id and completed_at is not null\n    union all\n    select 'weekly_quizzes_completed', count(*)::integer from (\n      select quiz_id from public.weekly_quiz_attempts where user_id = p_user_id group by quiz_id\n    ) quizzes\n    union all\n    select 'weekly_perfect_scores', count(*)::integer from (\n      select a.quiz_id from public.weekly_quiz_attempts a\n      join public.weekly_quizzes q on q.id = a.quiz_id and q.user_id = a.user_id\n      where a.user_id = p_user_id and a.correct_count = jsonb_array_length(q.questions)\n      group by a.quiz_id\n    ) quizzes\n    union all\n    select 'completed_subtopics', count(*)::integer from (\n      select subtopic_id from public.user_subtopic_completions\n      where user_id = p_user_id group by subtopic_id\n    ) subtopics\n  ), rows as (\n    select d.*, a.earned_on, a.source, a.seen_at,\n      case when d.metric = 'consecutive_days' then (v_stats->>'current')::integer\n           else coalesce(c.value, 0) end as progress\n      from public.achievement_definitions d\n      left join public.user_achievements a\n        on a.achievement_code = d.code and a.user_id = p_user_id\n      left join counts c on c.metric = d.metric\n  )\n  select coalesce(jsonb_agg(jsonb_build_object(\n    'code', code, 'metric', metric, 'threshold', threshold,\n    'name', name, 'description', description, 'artwork_key', artwork_key,\n    'category', category, 'requirement', requirement,\n    'show_progress', show_progress,\n    'progress', case when show_progress then least(progress, threshold) else null end,\n    'earned_on', earned_on, 'source', source, 'seen_at', seen_at\n  ) order by sort_order, code), '[]'::jsonb) into v_items from rows;\n  return jsonb_build_object(\n    'current_streak', (v_stats->>'current')::integer,\n    'longest_streak', (v_stats->>'longest')::integer,\n    'items', v_items\n  );\nend\n$function$\n"
       },
       "edge_api_achievements_seen": {
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_achievements_seen(p_user_id uuid, p_codes text[])\n RETURNS void\n LANGUAGE sql\n SET search_path TO ''\nAS $function$\n  update public.user_achievements set seen_at = coalesce(seen_at, now())\n   where user_id = p_user_id and achievement_code = any(p_codes)\n$function$\n"
+      },
+      "edge_api_avatar_op_end": {
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_avatar_op_end(p_user_id uuid, p_op_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if p_user_id is null or p_op_id is null then\n    return false;\n  end if;\n  perform pg_catalog.pg_advisory_xact_lock(\n    pg_catalog.hashtextextended('profile_avatar_ops:' || p_user_id::text, 0)\n  );\n  delete from public.profile_avatar_ops\n   where id = p_op_id\n     and user_id = p_user_id;\n  return true;\nend;\n$function$\n"
+      },
+      "edge_api_avatar_upload_begin": {
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_avatar_upload_begin(p_user_id uuid, p_op_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if p_user_id is null or p_op_id is null then\n    return jsonb_build_object('error', 'invalid');\n  end if;\n  perform pg_catalog.pg_advisory_xact_lock(\n    pg_catalog.hashtextextended('profile_avatar_ops:' || p_user_id::text, 0)\n  );\n  perform 1 from public.profiles where id = p_user_id for update;\n  if not found then\n    return null;\n  end if;\n  delete from public.profile_avatar_ops\n   where user_id = p_user_id\n     and expires_at <= pg_catalog.clock_timestamp();\n  if exists (\n    select 1 from public.profile_avatar_ops\n     where user_id = p_user_id\n       and kind = 'delete'\n  ) then\n    return jsonb_build_object('allowed', false, 'reason', 'account_deleting');\n  end if;\n  insert into public.profile_avatar_ops (id, user_id, kind, expires_at)\n  values (p_op_id, p_user_id, 'upload', pg_catalog.clock_timestamp() + interval '60 seconds')\n  on conflict (id) do nothing;\n  if not found then\n    return jsonb_build_object('error', 'invalid');\n  end if;\n  return jsonb_build_object('allowed', true);\nend;\n$function$\n"
       },
       "edge_api_award_eligible": {
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_award_eligible(p_user_id uuid)\n RETURNS void\n LANGUAGE sql\n SET search_path TO ''\nAS $function$\n  with days as (\n    select assigned_for as d from public.daily_assignments\n      where user_id = p_user_id and completed_at is not null\n    union\n    select assigned_for from public.daily_reviews\n      where user_id = p_user_id and completed_at is not null\n  ), streak_islands as (\n    select d, d - (row_number() over(order by d))::integer as grp from days\n  ), streak_facts as (\n    select d as earned_on,\n           row_number() over(partition by grp order by d)::integer as threshold\n      from streak_islands\n  ), concept_facts as (\n    select completed_at::date as earned_on,\n           row_number() over(order by completed_at, concept_id)::integer as threshold\n      from public.user_concept_completions where user_id = p_user_id\n  ), review_facts as (\n    select completed_at::date as earned_on,\n           row_number() over(order by completed_at, id)::integer as threshold\n      from public.daily_reviews where user_id = p_user_id and completed_at is not null\n  ), quiz_events as (\n    select quiz_id, min(attempted_at) as occurred_at\n      from public.weekly_quiz_attempts where user_id = p_user_id group by quiz_id\n  ), quiz_facts as (\n    select occurred_at::date as earned_on,\n           row_number() over(order by occurred_at, quiz_id)::integer as threshold\n      from quiz_events\n  ), perfect_events as (\n    select a.quiz_id, min(a.attempted_at) as occurred_at\n      from public.weekly_quiz_attempts a\n      join public.weekly_quizzes q on q.id = a.quiz_id and q.user_id = a.user_id\n     where a.user_id = p_user_id and a.correct_count = jsonb_array_length(q.questions)\n     group by a.quiz_id\n  ), perfect_facts as (\n    select occurred_at::date as earned_on,\n           row_number() over(order by occurred_at, quiz_id)::integer as threshold\n      from perfect_events\n  ), subtopic_events as (\n    select subtopic_id, min(completed_at) as occurred_at\n      from public.user_subtopic_completions where user_id = p_user_id group by subtopic_id\n  ), subtopic_facts as (\n    select occurred_at::date as earned_on,\n           row_number() over(order by occurred_at, subtopic_id)::integer as threshold\n      from subtopic_events\n  ), facts as (\n    select 'consecutive_days'::text as metric, threshold, earned_on from streak_facts\n    union all select 'completed_concepts', threshold, earned_on from concept_facts\n    union all select 'completed_reviews', threshold, earned_on from review_facts\n    union all select 'weekly_quizzes_completed', threshold, earned_on from quiz_facts\n    union all select 'weekly_perfect_scores', threshold, earned_on from perfect_facts\n    union all select 'completed_subtopics', threshold, earned_on from subtopic_facts\n  )\n  insert into public.user_achievements(user_id, achievement_code, earned_on, source)\n  select p_user_id, d.code, f.earned_on,\n    case when f.metric in ('consecutive_days', 'completed_concepts') then 'completion'\n         when f.metric = 'completed_reviews' then 'review'\n         when f.metric in ('weekly_quizzes_completed', 'weekly_perfect_scores') then 'quiz'\n         when f.metric = 'completed_subtopics' then 'subtopic' end\n    from facts f\n    join public.achievement_definitions d on d.metric = f.metric and d.threshold = f.threshold\n  on conflict(user_id, achievement_code) do nothing\n$function$\n"
@@ -3400,7 +3450,7 @@
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_saved(p_user_id uuid, p_before timestamp with time zone, p_concept_id uuid, p_limit integer)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n  with page as materialized (\n    select i.concept_id, i.saved_at\n      from public.concept_interactions i\n      join public.concepts c on c.id = i.concept_id and c.status = 'published'\n     where i.user_id = p_user_id and i.saved_at is not null\n       and (p_before is null or (i.saved_at, i.concept_id) < (p_before, p_concept_id))\n     order by i.saved_at desc, i.concept_id desc\n     limit p_limit + 1\n  ), numbered as (\n    select page.*, row_number() over (order by saved_at desc, concept_id desc) as position\n      from page\n  )\n  select jsonb_build_object(\n    'items', coalesce((\n      select jsonb_agg(jsonb_build_object(\n        'concept_slug', c.slug,\n        'title', c.title,\n        'topic_name', t.name,\n        'like_count', (\n          select count(*)::integer from public.concept_interactions ci\n          where ci.concept_id = n.concept_id and ci.liked_at is not null\n            and ci.user_id <> p_user_id\n        )\n      ) order by n.saved_at desc, n.concept_id desc)\n      from numbered n\n      join public.concepts c on c.id = n.concept_id\n      join public.topics t on t.id = c.topic_id\n      where n.position <= p_limit\n    ), '[]'::jsonb),\n    'next_cursor', case when exists(select 1 from numbered where position > p_limit)\n      then (\n        select rtrim(translate(replace(encode(convert_to(jsonb_build_array(\n          to_char(n.saved_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '+00:00',\n          n.concept_id::text\n        )::text, 'UTF8'), 'base64'), E'\\n', ''), '+/', '-_'), '=')\n        from numbered n where n.position = p_limit\n      )\n      else null end\n  )\n$function$\n"
       },
       "edge_api_set_avatar": {
-        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_set_avatar(p_user_id uuid, p_avatar_key text, p_compact boolean, p_today date DEFAULT NULL::date)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_old text;\n  v_prefix text;\nbegin\n  if p_user_id is null or p_compact is null then\n    return jsonb_build_object('error','invalid');\n  end if;\n  v_prefix := 'avatars/'||p_user_id::text||'/';\n  if p_avatar_key is not null and\n    (left(p_avatar_key,length(v_prefix))<>v_prefix or\n      substring(p_avatar_key from length(v_prefix)+1) !~ '^[a-f0-9]{32}[.]jpg$') then\n    return jsonb_build_object('error','invalid');\n  end if;\n  select avatar_url into v_old from public.profiles\n    where id=p_user_id for update;\n  if not found then return null; end if;\n  update public.profiles set avatar_url=p_avatar_key where id=p_user_id;\n  return jsonb_build_object(\n    'state',public.edge_api_profile_snapshot(p_user_id,p_compact,p_today),\n    'old_avatar_ref',v_old);\nend\n$function$\n"
+        "definition": "CREATE OR REPLACE FUNCTION public.edge_api_set_avatar(p_user_id uuid, p_avatar_key text, p_compact boolean, p_today date DEFAULT NULL::date)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_old text;\n  v_prefix text;\nbegin\n  if p_user_id is null or p_compact is null then\n    return jsonb_build_object('error','invalid');\n  end if;\n  v_prefix := 'avatars/'||p_user_id::text||'/';\n  if p_avatar_key is not null and\n    (left(p_avatar_key,length(v_prefix))<>v_prefix or\n      substring(p_avatar_key from length(v_prefix)+1) !~ '^[a-f0-9]{32}[.]jpg$') then\n    return jsonb_build_object('error','invalid');\n  end if;\n  perform pg_catalog.pg_advisory_xact_lock(\n    pg_catalog.hashtextextended('profile_avatar_ops:' || p_user_id::text, 0)\n  );\n  select avatar_url into v_old from public.profiles\n    where id=p_user_id for update;\n  if not found then return null; end if;\n  delete from public.profile_avatar_ops\n   where user_id = p_user_id\n     and expires_at <= pg_catalog.clock_timestamp();\n  if exists (\n    select 1 from public.profile_avatar_ops\n     where user_id = p_user_id\n       and kind = 'delete'\n  ) then\n    return jsonb_build_object('error', 'account_deleting');\n  end if;\n  update public.profiles set avatar_url=p_avatar_key where id=p_user_id;\n  return jsonb_build_object(\n    'state',public.edge_api_profile_snapshot(p_user_id,p_compact,p_today),\n    'old_avatar_ref',v_old);\nend\n$function$\n"
       },
       "edge_api_set_interaction": {
         "definition": "CREATE OR REPLACE FUNCTION public.edge_api_set_interaction(p_user_id uuid, p_slug text, p_kind text, p_on boolean)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_concept_id uuid;\nbegin\n  if p_kind not in ('like', 'save') or p_on is null then\n    raise exception 'Invalid interaction';\n  end if;\n\n  select id into v_concept_id from public.concepts\n  where slug = p_slug and status = 'published';\n  if v_concept_id is null then\n    return false;\n  end if;\n\n  if p_kind = 'like' then\n    insert into public.concept_interactions(user_id, concept_id, liked_at)\n    values (p_user_id, v_concept_id, case when p_on then now() else null end)\n    on conflict (user_id, concept_id) do update\n      set liked_at = excluded.liked_at, updated_at = now();\n  else\n    insert into public.concept_interactions(user_id, concept_id, saved_at)\n    values (p_user_id, v_concept_id, case when p_on then now() else null end)\n    on conflict (user_id, concept_id) do update\n      set saved_at = excluded.saved_at, updated_at = now();\n  end if;\n  return true;\nend\n$function$\n"
@@ -3446,6 +3496,12 @@
       },
       "protect_reviewed_revision_body": {
         "definition": "CREATE OR REPLACE FUNCTION public.protect_reviewed_revision_body()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\nbegin\n  if (new.body,new.concept_id,new.base_version) is distinct from\n     (old.body,old.concept_id,old.base_version)\n     and exists(select 1 from public.editorial_revision_events where revision_id=old.id) then\n    raise exception 'Reviewed revisions are immutable; create a new revision';\n  end if;\n  return new;\nend $function$\n"
+      },
+      "reject_subtopic_quiz_attempt_mutation": {
+        "definition": "CREATE OR REPLACE FUNCTION public.reject_subtopic_quiz_attempt_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if tg_op = 'DELETE'\n     and not exists (select 1 from public.profiles where id = old.user_id) then\n    return old;\n  end if;\n  raise exception 'subtopic quiz attempts are immutable';\nend;\n$function$\n"
+      },
+      "reject_weekly_quiz_attempt_mutation": {
+        "definition": "CREATE OR REPLACE FUNCTION public.reject_weekly_quiz_attempt_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nbegin\n  if tg_op = 'DELETE'\n     and not exists (select 1 from public.profiles where id = old.user_id) then\n    return old;\n  end if;\n  raise exception 'weekly quiz attempts are immutable';\nend;\n$function$\n"
       },
       "touch_updated_at": {
         "definition": "CREATE OR REPLACE FUNCTION public.touch_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nbegin\n  new.updated_at = now();\n  return new;\nend;\n$function$\n"
@@ -3932,6 +3988,16 @@
         "ready": true,
         "valid": true
       },
+      "profile_avatar_ops_pkey": {
+        "definition": "CREATE UNIQUE INDEX profile_avatar_ops_pkey ON public.profile_avatar_ops USING btree (id)",
+        "ready": true,
+        "valid": true
+      },
+      "profile_avatar_ops_user_kind_expires_idx": {
+        "definition": "CREATE INDEX profile_avatar_ops_user_kind_expires_idx ON public.profile_avatar_ops USING btree (user_id, kind, expires_at)",
+        "ready": true,
+        "valid": true
+      },
       "profile_connections_id_key": {
         "definition": "CREATE UNIQUE INDEX profile_connections_id_key ON public.profile_connections USING btree (id)",
         "ready": true,
@@ -4362,6 +4428,9 @@
         "rls": true
       },
       "owner_operation_events": {
+        "rls": true
+      },
+      "profile_avatar_ops": {
         "rls": true
       },
       "profile_connections": {

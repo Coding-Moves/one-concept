@@ -13,6 +13,16 @@ export interface SharingSettings {
   version: number;
   public_path: string | null;
 }
+export interface SharingAward {
+  code: string;
+  name: string;
+  description: string;
+  earned_on: string | null;
+}
+export interface SharingSnapshot {
+  settings: SharingSettings;
+  awards: SharingAward[];
+}
 export interface PublicProfile {
   display_name?: string;
   bio?: string;
@@ -23,6 +33,29 @@ export interface PublicProfile {
   concepts_learned?: number;
   achievements: { name: string; description: string }[];
 }
+// Account-scoped in-memory snapshot for the signed-in owner's sharing settings.
+// Visitor reads (getPublicProfile) are never cached so revoked links stay private.
+let cachedSharing: { userId: string; snapshot: SharingSnapshot } | null = null;
+let sharingCacheEpoch = 0;
+
+export function getSharingCacheEpoch(): number {
+  return sharingCacheEpoch;
+}
+
+export function getCachedSharing(userId: string): SharingSnapshot | null {
+  return cachedSharing?.userId === userId ? cachedSharing.snapshot : null;
+}
+
+export function setCachedSharing(userId: string, snapshot: SharingSnapshot, epoch = sharingCacheEpoch): void {
+  if (epoch !== sharingCacheEpoch) return;
+  cachedSharing = { userId, snapshot };
+}
+
+export function clearSharingCache(): void {
+  sharingCacheEpoch += 1;
+  cachedSharing = null;
+}
+
 export const getSharing = (userId: string) => apiRequest<SharingSettings>('/v1/me/profile-sharing', { expectedUserId: userId });
 export function putSharing(userId: string, settings: SharingSettings) {
   const { public_path: _, ...body } = settings;

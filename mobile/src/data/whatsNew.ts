@@ -22,6 +22,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '1.11.0',
+    highlights: [
+      'Fresh One Concept Open Book app icon, opening animation, and splash screen across your device and account pages.',
+      'Scannable daily lessons with a thumb-friendly completion bar, smoother loading placeholders, and clearer profile and connection controls.',
+      'Manage your account directly from Profile with permanent in-app account deletion, quick privacy policy access, and Coding Moves support.',
+    ],
+  },
+  {
     version: '1.10.21',
     highlights: [
       'Move through your review queue with Back, Previous, and Next controls that keep your filters in place.',

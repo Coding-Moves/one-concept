@@ -4,13 +4,14 @@ import { CompositeNavigationProp, ParamListBase, useNavigation } from '@react-na
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useHistory } from '../hooks/useHistory';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { CollectionConceptRow } from '../components/CollectionConceptRow';
 import { SearchField } from '../components/SearchField';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SkeletonRow } from '../components/Skeleton';
+import { Surface } from '../components/Surface';
 import { UnavailableState } from '../components/UnavailableState';
 import { useOnline } from '../context/ConnectivityContext';
 import { useProgress } from '../context/ProgressContext';
@@ -18,7 +19,7 @@ import { useTheme } from '../context/ThemeContext';
 import { CONCEPTS_BY_ID } from '../data/concepts';
 import { RootStackParamList } from '../navigation';
 import { formatDateKey } from '../services/dates';
-import { scaleIcon, scaleFont, spacing, ThemeColors } from '../theme';
+import { radius, scaleIcon, scaleFont, spacing, ThemeColors } from '../theme';
 import { Category, LearnedRecord } from '../types';
 
 
@@ -120,10 +121,43 @@ export function HistoryScreen() {
               <SkeletonRow />
               <SkeletonRow />
             </View>
+          ) : query.trim() && history.records.length > 0 ? (
+            <Surface tone="subtle" style={styles.noMatchCard}>
+              <View style={styles.noMatchIcon}>
+                <Ionicons name="search-outline" size={scaleIcon(22)} color={colors.primary} />
+              </View>
+              <Text style={styles.noMatchTitle}>No matching lessons</Text>
+              <Text style={styles.noMatchBody}>
+                {history.hasMore
+                  ? `Nothing in your ${history.records.length} loaded lessons matched “${query.trim()}”. Clear your search or load older lessons.`
+                  : `No learned lessons matched “${query.trim()}”. Try a different keyword or clear your search.`}
+              </Text>
+              <View style={styles.noMatchActions}>
+                <Pressable
+                  onPress={() => setQuery('')}
+                  style={({ pressed }) => [styles.emptyActionBtn, pressed && { opacity: 0.75 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <Text style={styles.emptyActionText}>Clear search</Text>
+                </Pressable>
+                {history.hasMore ? (
+                  <Pressable
+                    onPress={history.loadMore}
+                    disabled={history.loading}
+                    style={({ pressed }) => [styles.emptyActionSecondary, pressed && { opacity: 0.75 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={history.failed ? 'Retry older lessons' : 'Load older lessons'}
+                  >
+                    <Text style={styles.emptyActionSecondaryText}>
+                      {history.loading ? 'Loading…' : history.failed ? 'Retry older lessons' : 'Load older lessons'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </Surface>
           ) : history.failed ? (
             <UnavailableState offline={!online} error={history.failure} message="Connect to load your learning history on this device." onRetry={history.loadMore} />
-          ) : query.trim() ? (
-            <Text style={styles.subtitle}>No matches in loaded history. Load older lessons to keep looking.</Text>
           ) : !online && !progress.stats ? (
             <UnavailableState offline message="Connect to load your learning history on this device." onRetry={refresh} />
           ) : (
@@ -177,6 +211,65 @@ const createStyles = (colors: ThemeColors) =>
     rowDate: {
       fontSize: scaleFont(13),
       color: colors.textMuted,
+    },
+    noMatchCard: {
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      padding: spacing.lg,
+    },
+    noMatchIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primaryAccentSurface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    noMatchTitle: {
+      fontSize: scaleFont(16),
+      fontWeight: '700',
+      color: colors.text,
+      textAlign: 'center',
+    },
+    noMatchBody: {
+      fontSize: scaleFont(14),
+      lineHeight: scaleFont(20),
+      color: colors.textSecondary,
+      textAlign: 'center',
+    },
+    noMatchActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    emptyActionBtn: {
+      minHeight: 44,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyActionText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: colors.onPrimary,
+    },
+    emptyActionSecondary: {
+      minHeight: 44,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyActionSecondaryText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: colors.primary,
     },
     empty: {
       alignItems: 'center',

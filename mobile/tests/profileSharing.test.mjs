@@ -5,7 +5,18 @@ process.env.EXPO_PUBLIC_API_BASE_URL ||= 'https://api.example.org';
 process.env.EXPO_PUBLIC_WEB_BASE_URL = 'https://web.example.org';
 process.env.EXPO_PUBLIC_LEGACY_WEB_BASE_URL = 'https://old-api.example.org';
 const { API_BASE_URL, setTokenProvider, invalidateAccountRequests } = await import('../src/api/client.ts');
-const { profileQr, publicProfileUrl, profileTokenFromLink, getPublicProfile, getSharing, putSharing } = await import('../src/services/profileSharing.ts');
+const {
+  profileQr,
+  publicProfileUrl,
+  profileTokenFromLink,
+  getPublicProfile,
+  getSharing,
+  putSharing,
+  getCachedSharing,
+  setCachedSharing,
+  getSharingCacheEpoch,
+  clearSharingCache,
+} = await import('../src/services/profileSharing.ts');
 const token = 'a'.repeat(43);
 test('shared links and QR use only an opaque public URL', () => {
   const url = publicProfileUrl(`/p/${token}`);
@@ -54,4 +65,32 @@ test('private sharing requests require owning account and omit server-only publi
   await new Promise(r=>setImmediate(r)); invalidateAccountRequests();
   resolve(new Response('{"enabled":true}'));
   await assert.rejects(request, e => e.status === 401);
+});
+
+test('owner sharing cache stays account-scoped and fences late writes after sign-out', () => {
+  clearSharingCache();
+  const sample = {
+    settings: {
+      enabled: true,
+      show_name: true,
+      show_avatar: false,
+      show_bio: false,
+      show_streak: true,
+      show_learning: false,
+      achievement_codes: [],
+      version: 2,
+      public_path: `/p/${token}`,
+    },
+    awards: [{ code: 'streak_7', name: '7-day streak', description: 'Seven days', earned_on: '2026-10-01' }],
+  };
+  const epoch = getSharingCacheEpoch();
+  setCachedSharing('owner-a', sample, epoch);
+  assert.deepEqual(getCachedSharing('owner-a'), sample);
+  assert.equal(getCachedSharing('owner-b'), null);
+
+  clearSharingCache();
+  assert.equal(getCachedSharing('owner-a'), null);
+  // A late write from the pre-sign-out epoch must not repopulate the cache.
+  setCachedSharing('owner-a', sample, epoch);
+  assert.equal(getCachedSharing('owner-a'), null);
 });

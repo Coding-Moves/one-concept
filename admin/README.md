@@ -117,7 +117,9 @@ only HTTP(S), open separately with no opener, and lesson text is rendered as tex
 
 ## Hosting and manual activation
 
-The reviewer workspace and Owner dashboard deploy as one Netlify static site.
+The reviewer workspace and Owner dashboard deploy as one Cloudflare Pages
+static site (`one-concept-review`) using Wrangler Direct Upload in
+`.github/workflows/cloudflare-pages-review.yml`.
 Before enabling new reviewer invitations, apply migrations 0133–0136 in order
 with the matching API and Edge code. Migrations 0131–0132 belong to learner
 topic opt-in and must remain ahead of them. Merging this PR into `develop`
@@ -136,34 +138,38 @@ Turning off the review workspace MFA requirement does not unenroll the factor.
 After turning it off, an account holder can remove the factor in Settings with
 one valid authenticator code.
 
-Set the production branch to `main`, base directory to `admin`, build command
-to `npm run build`, and publish directory to `dist`. Set only the four public
-build variables above, matching the production Supabase project; do not place
-service-role, Gmail or Gemini credentials in the browser build. The production
-Edge API must allow the exact Netlify origin in `ALLOWED_ORIGINS`, use that
-origin plus `/auth/callback` for `EDITORIAL_INVITE_REDIRECT_URL`, and use the
-origin for `EDITORIAL_EMAIL_DASHBOARD_URL`. Supabase Auth must allow the exact
-callback URL. `npm run build` writes `dist/_headers` with CSP
-`connect-src` restricted to the two configured origins; the old broad static
-header file is no longer used. Netlify uses `public/_redirects` for the
-`/auth/callback` SPA fallback. Preview deployments remain off until a separate
-non-production environment exists under #255.
+Production deployments run only from `main` via
+`.github/workflows/cloudflare-pages-review.yml` (`target=production`). Set only
+the four public build variables above in repository variables matching the
+production Supabase project; do not place service-role, Gmail or Gemini
+credentials in the browser build. The production Edge API must allow the exact
+Cloudflare Pages origin (`https://review.oneconcept.codingmoves.com`) in
+`ALLOWED_ORIGINS`, use that origin plus `/auth/callback` for
+`EDITORIAL_INVITE_REDIRECT_URL`, and use the origin for
+`EDITORIAL_EMAIL_DASHBOARD_URL`. Supabase Auth must allow the exact callback
+URLs. `npm run build` writes `dist/_headers` with CSP `connect-src` restricted
+to the two configured origins, flattens static HTML entry points, and writes
+Cloudflare Pages `dist/_redirects` with extensionless `200` rewrites so paths
+like `/account/callback`, `/privacy`, `/delete-account/`, `/about.html`,
+`/privacy.html`, and `/p/:token` serve `200` responses without `308` redirects.
+Preview deployments use isolated staging variables (`STAGING_VITE_*`) or
+non-routable static fixtures (`preview_config=static-fixture`) and never target
+production Supabase.
 
 The public `/about.html` and `/privacy.html` pages describe the workspace and
 its send-only Gmail integration for Google's OAuth Branding form. They are
 static files in `public/`, so they load without initializing Supabase Auth or
-exposing private review data. Check both live URLs after the production Netlify
-deploy before entering them in Google Cloud. The root remains the invited-user
-sign-in page; it is not the public OAuth homepage. Do not substitute the mobile
-app's separate API privacy page for this site's privacy URL.
+exposing private review data. Check both live URLs after the production
+Cloudflare Pages deploy before entering them in Google Cloud. The root remains
+the invited-user sign-in page; it is not the public OAuth homepage. Do not
+substitute the mobile app's separate learner privacy page for this site's
+privacy URL.
 
 The first-party production origin is
-`https://review.oneconcept.codingmoves.com`. The remaining Edge URL, email,
-and mobile public URL cutover must follow
-[the domain rollout](../docs/REVIEW_DOMAIN_ROLLOUT.md). Keep the existing Netlify
-hostname working for issued links until the real flows pass. The same site
-serves owner and reviewer roles; staging must never use the production review
-origin for its Auth or API.
+`https://review.oneconcept.codingmoves.com`. Domain cutover and live acceptance
+checks follow [the domain rollout](../docs/REVIEW_DOMAIN_ROLLOUT.md). The same
+site serves owner and reviewer roles; staging must never use the production
+review origin for its Auth or API.
 
 Merging a code PR into `develop` does not publish the website or change
 production Edge Function flags. After the compatible API and website are live,

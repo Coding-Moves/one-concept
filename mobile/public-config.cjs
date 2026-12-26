@@ -16,7 +16,7 @@ const PROJECT_URLS = {
   staging: 'https://zhrulokgngjceqgjkcmw.supabase.co',
 };
 const PRODUCTION_WEB_HOSTS = new Set([
-  'coding-moves-one-concept-review.netlify.app',
+  'one-concept-review.pages.dev',
   'review.oneconcept.codingmoves.com',
 ]);
 

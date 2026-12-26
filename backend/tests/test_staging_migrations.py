@@ -198,7 +198,8 @@ def test_incremental_probe_accepts_all_reviewed_signatures_without_accepting_sql
     assert "public.edge_api_new_profile_token()" in signatures
     assert "public.edge_api_saved(uuid,timestamp with time zone,uuid,integer)" in signatures
     assert all(call[-1].startswith(("select to_regprocedure('public.edge_api_",
-                                         "select to_regprocedure('public.edge_worker_"))
+                                         "select to_regprocedure('public.edge_worker_",
+                                         "select position('delivery_unknown'"))
                or call[-1].startswith("select coalesce((select prosecdef from pg_proc")
                for call in calls)
     with pytest.raises(ValueError, match="Unreviewed"):
@@ -257,6 +258,27 @@ def test_incremental_migration_probes_before_and_after_sql(monkeypatch, tmp_path
     assert [call[-1] for call in applied] == expected_calls
 
 
+def test_incremental_migration_repairs_partial_0130_function(monkeypatch, tmp_path):
+    monkeypatch.setenv("STAGING_PROJECT_REF", runner.DEMO_PROJECT_REF)
+    files = _incremental_files(tmp_path)
+    probes = [runner.INCREMENTAL_PROBES[file.name] for file in files[1:]]
+    states = [(True,)]
+    states.extend((True,) * len(signature_set) for signature_set in probes[:-1])
+    states.extend([(True, False), (True, True)])
+    presence = iter(states)
+    monkeypatch.setattr(runner, "function_presence", lambda *_: next(presence))
+    applied = []
+
+    def fake_psql(_env, *args):
+        applied.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(runner, "psql", fake_psql)
+    assert runner.apply_incremental({}, files) == 0
+    assert str(files[-1]) in [call[-1] for call in applied]
+    assert applied[-1][-1] == "NOTIFY pgrst, 'reload schema'"
+
+
 def test_incremental_migration_rejects_unreadable_postcheck(monkeypatch, tmp_path):
     monkeypatch.setenv("STAGING_PROJECT_REF", runner.DEMO_PROJECT_REF)
     files = _incremental_files(tmp_path)
@@ -286,6 +308,11 @@ async def test_incremental_signatures_resolve_after_ordered_migrations(session):
             assert (await session.execute(text("""select prosecdef from pg_proc
                 where oid = to_regprocedure(:signature)"""),
                 {"signature": signature[8:]})).scalar_one()
+        elif signature in runner.FUNCTION_BODY_PROBES:
+            function_name, marker = runner.FUNCTION_BODY_PROBES[signature]
+            assert (await session.execute(text("""select position(:marker in coalesce(
+                pg_get_functiondef(to_regprocedure(:signature)), '')) > 0"""),
+                {"marker": marker, "signature": function_name})).scalar_one()
         else:
             assert (await session.execute(text("select to_regprocedure(:signature) is not null"),
                 {"signature": signature})).scalar_one()

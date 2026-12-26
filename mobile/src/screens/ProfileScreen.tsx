@@ -4,7 +4,21 @@ import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { API_BASE_URL } from '../api/client';
 import { AchievementPreview } from '../components/AchievementPreview';
 import { AnimatedFlame } from '../components/AnimatedFlame';
 import { Surface } from '../components/Surface';
@@ -13,6 +27,12 @@ import { SettingRow } from '../components/SettingRow';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import { useTheme } from '../context/ThemeContext';
+import { authLandingUrl } from '../services/authRedirect';
+import {
+  DELETE_CONFIRMATION_WORD,
+  deleteAccountErrorMessage,
+  isDeleteConfirmationValid,
+} from '../services/accountDeletion';
 import {
   getCachedNotificationPrefs,
   getNotificationPrefs,
@@ -20,7 +40,7 @@ import {
   putNotificationPrefs,
   registerForReminders,
 } from '../services/notifications';
-import { scaleIcon, scaleFont, radius, shadows, spacing, ThemeColors, typography } from '../theme';
+import { scaleIcon, scaleFont, radius, shadows, spacing, touchTarget, ThemeColors, typography } from '../theme';
 import { getSubtopicProgress, SubtopicProgress } from '../services/subtopicProgressApi';
 
 export type ProfileStackParamList = {
@@ -42,7 +62,7 @@ export function ProfileScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<ProfileStackParamList, 'ProfileHome'>>();
   const { progress, streaks, refresh } = useProgress();
-  const { email, session, signOut } = useAuth();
+  const { email, session, signOut, deleteAccount } = useAuth();
   const { colors, mode, toggle } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const refreshUI = useRefreshControl('profile', refresh);
@@ -61,6 +81,11 @@ export function ProfileScreen() {
   const [pendingNotifications, setPendingNotifications] = useState({ daily: false, weekly: false });
   const [deviceRegistrationPending, setDeviceRegistrationPending] = useState(false);
   const [reminderMessage, setReminderMessage] = useState('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const deletingRef = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // Server-owned preference; absent until the first state fetch succeeds.
@@ -163,6 +188,49 @@ export function ProfileScreen() {
     void registerDevice(session.user.id);
   };
 
+  const openDeleteModal = () => {
+    setDeleteConfirmation('');
+    setDeleteError('');
+    setDeleteModalOpen(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (deletingRef.current) return;
+    setDeleteModalOpen(false);
+    setDeleteConfirmation('');
+    setDeleteError('');
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (deletingRef.current || !isDeleteConfirmationValid(deleteConfirmation)) return;
+    deletingRef.current = true;
+    setDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await deleteAccount();
+    } catch (error) {
+      if (mounted.current) {
+        setDeleteError(deleteAccountErrorMessage(error));
+      }
+    } finally {
+      deletingRef.current = false;
+      if (mounted.current) {
+        setDeletingAccount(false);
+      }
+    }
+  };
+
+  const canConfirmDelete = isDeleteConfirmationValid(deleteConfirmation) && !deletingAccount;
+
+  const openPrivacyPolicy = () => {
+    const url =
+      authLandingUrl('privacy', API_BASE_URL) ??
+      'https://review.oneconcept.codingmoves.com/privacy';
+    Linking.openURL(url).catch(() => {
+      Alert.alert("Couldn't open privacy policy", url);
+    });
+  };
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={refreshUI.control}>
       {refreshUI.action}
@@ -180,16 +248,16 @@ export function ProfileScreen() {
       </View>
 
       <Text accessibilityRole="header" style={styles.sectionTitle}>Profile & privacy</Text>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EditProfile')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Edit profile</Text><Text style={styles.rowSubtitle}>Name, bio, and avatar</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('EditProfile')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Edit profile</Text><Text style={styles.rowSubtitle}>Name, bio, and avatar</Text></View>
         <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('ProfileSharing')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Public profile</Text><Text style={styles.rowSubtitle}>Choose what people can see</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('ProfileSharing')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Public profile</Text><Text style={styles.rowSubtitle}>Choose what people can see</Text></View>
         <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Connections')} style={styles.rowCard}>
-        <View><Text style={styles.rowTitle}>Connections</Text><Text style={styles.rowSubtitle}>Requests and people you know</Text></View>
+      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Connections')} style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}>
+        <View style={styles.rowCopy}><Text style={styles.rowTitle}>Connections</Text><Text style={styles.rowSubtitle}>Requests and people you know</Text></View>
         <Ionicons name="people-outline" size={22} color={colors.primary} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.sectionTitle}>Your learning</Text>
@@ -223,7 +291,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="bar-chart-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Learning analytics</Text>
             <Text style={styles.rowSubtitle}>Progress, activity, quizzes, and achievements</Text>
           </View>
@@ -239,7 +307,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="layers-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Learning paths</Text>
             <Text style={styles.rowSubtitle}>{completedSubtopics === 0 ? 'Complete a subtopic to unlock optional quizzes' : `${completedSubtopics} of ${subtopics.length} available subtopics complete`}</Text>
           </View>
@@ -255,7 +323,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="sparkles-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Personalize your feed</Text>
             <Text style={styles.rowSubtitle}>
               Following {progress.followedTopics.length} topics
@@ -277,12 +345,18 @@ export function ProfileScreen() {
         accessibilityHint="Switches between light and dark color themes."
       />
 
-      <View style={styles.rowCard}>
-        <View style={styles.rowLeft}>
-          <View>
-            <Text style={styles.rowTitle}>Learning timezone</Text>
-            <Text style={styles.rowSubtitle}>{progress.timezone ?? 'Loading…'} · Daily lessons and reminders</Text>
-          </View>
+      <View style={styles.timezoneRow}>
+        <View style={[styles.timezoneIconTile, { backgroundColor: colors.connectionAccentSurface }]}>
+          <Ionicons name="globe-outline" size={scaleIcon(20)} color={colors.connectionAccent} accessible={false} />
+        </View>
+        <View style={styles.timezoneCopy}>
+          <Text style={styles.rowTitle}>Learning timezone</Text>
+          <Text style={styles.timezoneSubtitle}>Daily lessons and reminders</Text>
+        </View>
+        <View style={styles.timezoneBadge}>
+          <Text style={styles.timezoneValue} numberOfLines={2}>
+            {progress.timezone ?? 'Loading…'}
+          </Text>
         </View>
       </View>
 
@@ -342,7 +416,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="bookmark-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Saved concepts</Text>
             <Text style={styles.rowSubtitle}>
               {savedCount === 0
@@ -362,7 +436,7 @@ export function ProfileScreen() {
       >
         <View style={styles.rowLeft}>
           <Ionicons name="information-circle-outline" size={scaleIcon(20)} color={colors.text} />
-          <View>
+          <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>About</Text>
             <Text style={styles.rowSubtitle}>Version, what this app is, and how it works</Text>
           </View>
@@ -371,17 +445,143 @@ export function ProfileScreen() {
       </Pressable>
 
       <Pressable
+        onPress={openPrivacyPolicy}
+        style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
+        accessibilityRole="link"
+        accessibilityLabel="Privacy policy"
+      >
+        <View style={styles.rowLeft}>
+          <Ionicons name="shield-checkmark-outline" size={scaleIcon(20)} color={colors.primary} />
+          <View style={styles.rowCopy}>
+            <Text style={styles.rowTitle}>Privacy policy</Text>
+            <Text style={styles.rowSubtitle}>How One Concept handles and protects your data</Text>
+          </View>
+        </View>
+        <Ionicons name="open-outline" size={scaleIcon(18)} color={colors.textMuted} />
+      </Pressable>
+
+      <Pressable
         onPress={signOut}
         style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
         accessibilityRole="button"
       >
         <View style={styles.rowLeft}>
-          <Ionicons name="log-out-outline" size={scaleIcon(20)} color={colors.streak} />
-          <Text style={[styles.rowTitle, { color: colors.streak }]}>Sign out</Text>
+          <Ionicons name="log-out-outline" size={scaleIcon(20)} color={colors.textSecondary} />
+          <Text style={styles.rowTitle}>Sign out</Text>
         </View>
       </Pressable>
 
+      <Pressable
+        onPress={openDeleteModal}
+        style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Delete account"
+        accessibilityHint="Opens permanent account deletion confirmation."
+      >
+        <View style={styles.rowLeft}>
+          <Ionicons name="trash-outline" size={scaleIcon(20)} color={colors.danger} />
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: colors.danger }]}>Delete account</Text>
+            <Text style={styles.rowSubtitle}>Permanently erase your account and learning data</Text>
+          </View>
+        </View>
+        <Ionicons name="chevron-forward" size={scaleIcon(20)} color={colors.textMuted} />
+      </Pressable>
+
       <Text style={styles.version}>One Concept v{Constants.expoConfig?.version ?? '?'}</Text>
+
+      <Modal
+        visible={deleteModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDeleteModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalCard} accessibilityViewIsModal>
+              <View style={styles.modalHeader}>
+                <Ionicons name="warning-outline" size={scaleIcon(24)} color={colors.danger} />
+                <Text accessibilityRole="header" style={styles.modalTitle}>Delete your account?</Text>
+              </View>
+
+              <Text style={styles.modalBody}>
+                This permanently deletes your One Concept account, profile, photo, learning
+                history, streaks, saved concepts, quiz attempts, connections, and reminder
+                settings. This cannot be undone.
+              </Text>
+
+              <Text style={styles.modalPrompt}>
+                Type <Text style={styles.modalKeyword}>{DELETE_CONFIRMATION_WORD}</Text> to confirm:
+              </Text>
+
+              <TextInput
+                value={deleteConfirmation}
+                onChangeText={(value) => {
+                  setDeleteConfirmation(value);
+                  if (deleteError) setDeleteError('');
+                }}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                editable={!deletingAccount}
+                placeholder={DELETE_CONFIRMATION_WORD}
+                placeholderTextColor={colors.textMuted}
+                returnKeyType="done"
+                onSubmitEditing={confirmDeleteAccount}
+                style={styles.modalInput}
+                accessibilityLabel={`Type ${DELETE_CONFIRMATION_WORD} to confirm account deletion`}
+              />
+
+              {deleteError ? (
+                <View style={styles.modalErrorBox} accessibilityLiveRegion="polite">
+                  <Text style={styles.modalErrorText}>{deleteError}</Text>
+                </View>
+              ) : null}
+
+              <View style={styles.modalActions}>
+                <Pressable
+                  onPress={closeDeleteModal}
+                  disabled={deletingAccount}
+                  style={({ pressed }) => [
+                    styles.modalSecondaryButton,
+                    pressed && styles.rowPressed,
+                    deletingAccount && styles.modalButtonDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel account deletion"
+                >
+                  <Text style={styles.modalSecondaryText}>Cancel</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={confirmDeleteAccount}
+                  disabled={!canConfirmDelete}
+                  style={({ pressed }) => [
+                    styles.modalDangerButton,
+                    pressed && canConfirmDelete && { opacity: 0.85 },
+                    !canConfirmDelete && styles.modalButtonDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete account permanently"
+                  accessibilityState={{ disabled: !canConfirmDelete, busy: deletingAccount }}
+                >
+                  {deletingAccount ? (
+                    <ActivityIndicator size="small" color={colors.onDanger} />
+                  ) : null}
+                  <Text style={styles.modalDangerText}>
+                    {deletingAccount ? 'Deleting…' : 'Delete permanently'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -453,6 +653,7 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: spacing.sm,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
       padding: spacing.md,
@@ -460,10 +661,15 @@ const createStyles = (colors: ThemeColors) =>
     },
     rowPressed: { backgroundColor: colors.surfaceSubtle },
     rowLeft: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      flexShrink: 1,
+    },
+    rowCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     rowTitle: {
       fontSize: scaleFont(15),
@@ -483,10 +689,157 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.textMuted,
       marginTop: 2,
     },
+    timezoneRow: {
+      minHeight: touchTarget + spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      ...shadows.card,
+    },
+    timezoneIconTile: {
+      width: touchTarget,
+      height: touchTarget,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    timezoneCopy: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    timezoneSubtitle: {
+      fontSize: scaleFont(12),
+      lineHeight: scaleFont(17),
+      color: colors.textSecondary,
+    },
+    timezoneBadge: {
+      maxWidth: '42%',
+      backgroundColor: colors.surfaceSubtle,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: spacing.xs + 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    timezoneValue: {
+      fontSize: scaleFont(12),
+      fontWeight: '700',
+      color: colors.text,
+      textAlign: 'center',
+    },
     version: {
       fontSize: scaleFont(12),
       color: colors.textMuted,
       textAlign: 'center',
       marginTop: spacing.md,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(10, 12, 20, 0.65)',
+      justifyContent: 'center',
+    },
+    modalScrollContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.xl,
+      padding: spacing.lg,
+      gap: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadows.card,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    modalTitle: {
+      ...typography.heading,
+      fontSize: scaleFont(20),
+      color: colors.text,
+      flexShrink: 1,
+    },
+    modalBody: {
+      fontSize: scaleFont(14),
+      lineHeight: scaleFont(21),
+      color: colors.textSecondary,
+    },
+    modalPrompt: {
+      fontSize: scaleFont(13),
+      color: colors.text,
+      fontWeight: '600',
+    },
+    modalKeyword: {
+      color: colors.danger,
+      fontWeight: '700',
+    },
+    modalInput: {
+      minHeight: touchTarget,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      backgroundColor: colors.background,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      fontSize: scaleFont(15),
+      fontWeight: '600',
+    },
+    modalErrorBox: {
+      backgroundColor: colors.dangerSurface,
+      borderRadius: radius.md,
+      padding: spacing.sm,
+    },
+    modalErrorText: {
+      fontSize: scaleFont(13),
+      lineHeight: scaleFont(18),
+      color: colors.danger,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    modalSecondaryButton: {
+      minHeight: touchTarget,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalSecondaryText: {
+      fontSize: scaleFont(14),
+      fontWeight: '600',
+      color: colors.text,
+    },
+    modalDangerButton: {
+      minHeight: touchTarget,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.dangerButton,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+    },
+    modalDangerText: {
+      fontSize: scaleFont(14),
+      fontWeight: '700',
+      color: colors.onDanger,
+    },
+    modalButtonDisabled: {
+      opacity: 0.45,
     },
   });

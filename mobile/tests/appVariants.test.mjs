@@ -22,14 +22,16 @@ test('staging and production can install beside each other and cannot receive ea
   assert.equal(production.name, 'One Concept');
   assert.equal(production.android.package, 'com.codingmoves.oneconcept');
   assert.equal(production.ios.bundleIdentifier, 'com.codingmoves.oneconcept');
+  assert.equal(production.version, '1.11.0');
   assert.equal(production.android.googleServicesFile, './google-services.json');
-  assert.equal(production.runtimeVersion, '1.10.19');
+  assert.equal(production.runtimeVersion, '1.11.0');
   assert.equal(production.scheme, 'com.codingmoves.oneconcept');
   assert.equal(staging.name, 'One Concept Staging');
   assert.equal(staging.android.package, 'com.codingmoves.oneconcept.staging');
   assert.equal(staging.ios.bundleIdentifier, 'com.codingmoves.oneconcept.staging');
   assert.equal(staging.scheme, 'com.codingmoves.oneconcept.staging');
   assert.equal(staging.android.googleServicesFile, './google-services.staging.json');
+  assert.equal(staging.runtimeVersion, '1.11.0-staging.1');
   assert.notEqual(staging.runtimeVersion, production.runtimeVersion);
   assert.equal(staging.extra.appVariant, 'staging');
   assert.equal(staging.extra.eas.projectId, production.extra.eas.projectId);

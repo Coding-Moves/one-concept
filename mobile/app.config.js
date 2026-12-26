@@ -24,7 +24,7 @@ module.exports = {
     name: staging ? 'One Concept Staging' : 'One Concept',
     slug: 'one-concept',
     owner: 'coding-moves',
-    version: '1.10.21',
+    version: '1.11.0',
     scheme: staging ? 'com.codingmoves.oneconcept.staging' : 'com.codingmoves.oneconcept',
     orientation: 'portrait',
     icon: './assets/icon.png',
@@ -39,17 +39,17 @@ module.exports = {
         ? (process.env.STAGING_GOOGLE_SERVICES_FILE || './google-services.staging.json')
         : './google-services.json',
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: '#3730A3',
         foregroundImage: './assets/android-icon-foreground.png',
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',
       },
       predictiveBackGestureEnabled: false,
     },
-    // Updated Expo native packages require a new APK before this runtime receives updates.
+    // Refreshed One Concept Open Book native icons/splash assets require a new native build
+    // (Play Store AAB / staging APK) before this runtime receives OTA updates.
     // Keep staging OTA separate even from older preview builds with the production package.
-    // expo-dev-client is a native module, so the next production release needs a new APK.
-    runtimeVersion: staging ? '1.10.19-staging.1' : '1.10.19',
+    runtimeVersion: staging ? '1.11.0-staging.1' : '1.11.0',
     updates: {
       checkAutomatically: 'ON_LOAD',
       fallbackToCacheTimeout: 0,
@@ -58,7 +58,19 @@ module.exports = {
     web: {
       favicon: './assets/favicon.png',
     },
-    plugins: ['expo-font', 'expo-secure-store', 'expo-splash-screen', ['expo-camera', { cameraPermission: 'Allow One Concept to scan a profile QR code.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }], ['expo-image-picker', { photosPermission: 'Allow One Concept to choose a profile photo.', cameraPermission: 'Allow One Concept to take a profile photo.', microphonePermission: false }]],
+    plugins: ['expo-font', 'expo-secure-store', ['expo-notifications', {
+      icon: './assets/notification-icon.png',
+      color: '#5558DB',
+    }], ['expo-splash-screen', {
+      backgroundColor: '#3730A3',
+      image: './assets/splash-icon.png',
+      imageWidth: 180,
+      resizeMode: 'contain',
+      dark: {
+        backgroundColor: '#3730A3',
+        image: './assets/splash-icon.png',
+      },
+    }], ['expo-camera', { cameraPermission: 'Allow One Concept to scan a profile QR code.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }], ['expo-image-picker', { photosPermission: 'Allow One Concept to choose a profile photo.', cameraPermission: 'Allow One Concept to take a profile photo.', microphonePermission: false }]],
     extra: {
       appVariant: variant,
       eas: {

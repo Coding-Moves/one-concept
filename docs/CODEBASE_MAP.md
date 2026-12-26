@@ -12,14 +12,15 @@ learned history, streaks, likes, saved concepts, and push reminders.
 | Area | Entry points and purpose |
 | --- | --- |
 | Mobile | `mobile/README.md` is the local developer on-ramp; `mobile/index.ts` registers `mobile/App.tsx`; Expo SDK 57, React Native 0.86, React 19, TypeScript. `mobile/src/screens/AboutScreen.tsx` links learners to the public review explanation. |
-| Review website | `admin/README.md`, `admin/src/main.tsx`, `App.tsx`; independent React/TypeScript/Vite static editorial workspace with Supabase Auth and private Supabase Edge API calls. `admin/account.html` and `src/publicAccount.tsx` provide a separate public learner account entry using the same Auth project. `admin/public/about.html` and `privacy.html` are public OAuth information pages. `admin/src/hosting.ts` generates exact-origin static response headers during build; `admin/public/_redirects` handles Netlify SPA deep links. Current hosting instructions are in `admin/README.md`. |
+| Review website | `admin/README.md`, `admin/src/main.tsx`, `App.tsx`; independent React/TypeScript/Vite static editorial workspace with Supabase Auth and private Supabase Edge API calls. `admin/account.html` and `src/publicAccount.tsx` provide a separate public learner account entry using the same Auth project. `admin/public/about.html`, `privacy.html`, `privacy/index.html`, and `delete-account/index.html` are public information, privacy, and account-deletion pages (`contact@codingmoves.com`). `admin/src/hosting.ts` generates exact-origin static response headers (including HSTS) and Cloudflare Pages extensionless `200` rewrites during build; `admin/vite.config.ts` flattens static HTML entry points (`confirmed.html`, `reset-password.html`, `p.html`, `delete-account.html`, `learner-privacy.html`, `review-privacy.html`, `review-about.html`) and writes Cloudflare `dist/_redirects` to avoid `308` redirects on `/account/callback`, `/delete-account/`, `/p/:token`, and `/privacy.html`. `.github/workflows/cloudflare-pages-review.yml` deploys to Cloudflare Pages via Wrangler Direct Upload with isolated preview (`STAGING_VITE_*` or non-routable static fixtures) and `main`-gated production settings. Current hosting instructions are in `admin/README.md`. |
 | Production API | `supabase/functions/api/handler.ts` routes mobile and review-site requests through the protected Supabase Edge API and SQL RPCs. `public_pages.ts` redirects browser confirmation/recovery to the configured `PUBLIC_SITE_URL` (first-party review origin by default); see `REVIEW_DOMAIN_ROLLOUT.md`. `backend/app/main.py` remains the Python reference and maintenance implementation. |
 | Database | `backend/migrations/`; Supabase PostgreSQL schema, RLS, seeds, and incremental migrations. |
 | Content lifecycle | `docs/CONTENT_ARCHITECTURE.md`, `docs/FUTURE_REFILL_ROLLOUT.md`; portable subject/curriculum imports, durable refill, reviewed publication, daily review, protected health report. `docs/CONTENT_OPERATIONS.md` preserves the earlier Python rollout. |
 | Content engine | `supabase/functions/worker/` runs scheduled Gemini drafting, reminders and reconciliation; `backend/app/services/generation.py`, `pool.py`, `prefetch.py` retain Python maintenance and reference paths. |
-| Operations | `.github/workflows/supabase-production-deploy.yml`, `.github/workflows/supabase-production-cron-install.yml`, `.github/workflows/staging-activity.yml`, `backend/ops/supabase_workers/`, `mobile/eas.json`, `mobile/app.config.js`. Staging activity and recovery are in [STAGING_ACTIVITY.md](STAGING_ACTIVITY.md). |
+| Operations | `.github/workflows/supabase-production-deploy.yml`, `.github/workflows/supabase-production-cron-install.yml`, `.github/workflows/cloudflare-pages-review.yml`, `.github/workflows/staging-activity.yml`, `backend/ops/supabase_workers/`, `mobile/eas.json`, `mobile/app.config.js`. Staging activity and recovery are in [STAGING_ACTIVITY.md](STAGING_ACTIVITY.md). |
 | Hosting history | `docs/RAILWAY_MIGRATION.md` and `docs/SUPABASE_WORKER_MIGRATION.md` retain factual cutover evidence. Current deployment and release instructions are in `RELEASING.md`, `docs/SCHEMA_VERIFICATION.md`, and `docs/INCIDENT_RESPONSE.md`. |
 | Supabase scheduled workers | `supabase/functions/worker/` validates signed Cron calls; migrations 0119–0120 own the run ledger and HTTP reconciliation; migrations 0128–0129 feed owner reporting and bound run history; migration 0130 fences uncertain Gmail delivery; `backend/ops/supabase_workers/` installs platform Cron jobs. |
+| Brand assets | `brand/one-concept/open-book-master.svg` is the canonical Open Book mark. Its committed raster exports live in `mobile/assets/` for Expo and `admin/public/` for the review site and Auth email. See `brand/one-concept/README.md`. |
 | Documentation | Root `README.md`, `RELEASING.md`, `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and the backend/mobile guides. |
 | Agent guidance | Root `AGENTS.md`; `mobile/AGENTS.md` adds Expo documentation requirements and `mobile/CLAUDE.md` references it. |
 | Authentication email | `backend/email-templates/` contains branded signup, reviewer invitation, recovery, and password-changed HTML; `docs/EMAIL_TEMPLATES.md` covers manual Supabase installation and activation checks. Templates use the configured sender and are not installed by app deployment. |
@@ -267,7 +268,7 @@ inside a root stack, with a concept-detail modal above them.
 | `AnalyticsScreen.tsx` | Profile-linked, server-confirmed concepts, reviews, activity, quizzes, topics, learning paths and achievements with empty/recovery states. |
 | `WeeklyQuizScreen.tsx` | Optional server-backed weekly quiz: eligibility progress, seven reviewed questions, icon-marked accessible answer selection, result feedback and reattempts. |
 | `SubtopicQuizzesScreen.tsx` / `SubtopicQuizScreen.tsx` | Profile-linked optional quizzes for completed subtopics, frozen reviewed questions, icon-marked accessible answer selection, retries, and prior-score history. |
-| `ProfileScreen.tsx` | Task-grouped account hub: profile/privacy, learning, topics, preferences, library and support. It keeps clear reminder prerequisites and immediate per-control queued reminder writes. |
+| `ProfileScreen.tsx` / `services/accountDeletion.ts` | Task-grouped account hub: profile/privacy, learning, topics, preferences, library and support. It keeps clear reminder prerequisites, immediate per-control queued reminder writes, and an in-app permanent **Delete account** confirmation modal (`DELETE /v1/me`) that clears local caches and signs out only after server confirmation. |
 | `EditProfileScreen.tsx` / `services/profilePhotoPicker.ts` / `services/profilePhotoPreparation.ts` | Name and bio editing with temporary Android keyboard scroll room, camera/library photo preview and explicit save, account-bound picker recovery, bounded JPEG bytes from the picker or converter with a signature check, and confirmed avatar writes. `remoteProgressRepository.ts` gives the photo upload a 60-second request deadline and keeps photo-only 503 cooldowns off unrelated lesson requests; the screen labels a timeout separately from a connection failure. |
 | `ProfileSharingScreen.tsx` / `ProfilePublishReviewSheet.tsx` / `PublicProfileLink.tsx` | Opt-in, independently selected sharing fields, a private review-before-publish step, explicit unpublish confirmation, native share/local QR, and uncached incoming public-profile view. |
 | `PersonalizationScreen.tsx` | Server topic catalog and follow controls through `useTopics`. |
@@ -392,8 +393,20 @@ short-lived Storage signing, and editorial read/command routes. The avatar
 image module bundles a pinned ImageMagick WASM file for 512px JPEG conversion.
 Photo normalization and Storage upload failures produce distinct, data-free
 incident log categories while the client receives a generic 503.
-Its `public_pages.ts` serves the browser confirmation, recovery, and learner
-privacy pages at the same API path.
+Its `public_pages.ts` serves the browser confirmation, recovery, learner
+privacy, and account-deletion (`/delete-account`) redirects at the same API path.
+`DELETE /v1/me` validates `{ confirm: "DELETE" }`, acquires a serialized
+account-deletion lease via `edge_api_account_deletion_begin` (migration
+`0138_account_deletion.sql`, which cascades learner quiz tables on account
+deletion while keeping active-account quiz attempts immutable, blocks
+self-deletion of editorial accounts, and serializes `PUT/DELETE /v1/me/avatar`
+against account deletion through `public.profile_avatar_ops` leases),
+checks `profile-avatars` versioning status, lists and strictly deletes all
+objects (including archived versions and delete markers by `versionId` if
+versioning was ever enabled) under `avatars/<user_id>`, verifies the prefix
+is empty, confirms and extends the delete lease via
+`edge_api_account_deletion_confirm`, and hard-deletes the user via Supabase
+Auth Admin.
 Production clients use the Edge route. The historical parity checklist is in
 [SUPABASE_API_ROUTE_PARITY.md](SUPABASE_API_ROUTE_PARITY.md).
 `backend/tools/apply_staging_migrations.py` applies ordered migrations only to
@@ -530,6 +543,14 @@ alongside the reviewed application schema.
 `workers/schema_check.py` performs the bounded read-only target check using
 `DIRECT_URL`; `docs/SCHEMA_VERIFICATION.md` covers contract maintenance and
 protected GitHub deployment. No SQL is applied by verification.
+`backend/tools/apply_migrations.py` is the automated, idempotent migration
+runner invoked by `.github/workflows/migrations.yml` (and before Edge deploys in
+`supabase-staging-deploy.yml` and `supabase-production-deploy.yml`). It acquires
+a PostgreSQL session advisory lock, tracks applied files and SHA-256 digests in
+private `app_migrations.applied_migrations` (revoked from `PUBLIC`, `anon`, and
+`authenticated`), safely bootstraps existing staging (`0130+`) and production
+(`0137+`) databases via catalog probes on first run, reloads the PostgREST
+schema cache, and offers a secret-free `--validate-pr` check for pull requests.
 
 `db/models.py` mirrors the SQL schema; migrations are the schema authority.
 The seventeen tables cover profiles, topics, concepts, user topics, daily assignments,
@@ -589,8 +610,9 @@ and the session pooler. Applied migrations must not be rewritten.
   `develop` revision after a matching protected staging deploy run. The public
   config validator rejects cross-project API/Auth pairs before publication.
   `eas-build.yml` is a manual Android build workflow with distinct staging
-  profiles; `supabase-staging-deploy.yml` deploys the current `develop` API and
-  worker through the protected staging environment after schema verification.
+  profiles; `supabase-staging-deploy.yml` idempotently applies pending
+  migrations, verifies the staging schema, and deploys the current `develop`
+  API and worker through the protected `supabase-staging` environment.
 - `release.yml` is manually dispatched on `main` after operator confirmation of
   the deployed backend/worker SHA; its guard rejects missing/mismatched revisions
   and non-main dispatches. Preview OTA requires a supplied successful staging
@@ -601,10 +623,16 @@ and the session pooler. Applied migrations must not be rewritten.
   deploy through a separate protected workflow; follow `RELEASING.md` for ordering.
 - `pr-quality.yml` is the general pull-request gate for `develop` and `main`.
   It runs mobile Node 24 typechecking/tests and backend Ruff F/E9 plus pytest.
-  The backend job installs Podman and fails if its disposable PostgreSQL 16
-  fixture skips, so a green backend result includes database coverage.
-  `migrations.yml` separately checks the applied ledger on `main` and PRs into
-  `main`; trusted main runs use a direct `production-schema` environment job.
+  The backend job installs Podman and `postgresql-client` and fails if its
+  disposable PostgreSQL 16 fixture skips, so a green backend result includes
+  database and migration-runner coverage.
+  `migrations.yml` runs the secret-free `Migrations applied check` on PRs into
+  `develop` and `main` (ordering, `contract.json` SHA-256 sync, and
+  immutability). Trusted pushes/dispatches on `develop` enter the
+  `supabase-staging` environment to auto-apply pending migrations and verify
+  `schema_check`; trusted pushes/dispatches on `main` enter `production-schema`
+  to auto-apply pending migrations and verify `schema_check` plus
+  `verify_supabase_cutover_schema`.
   `release.yml` uses its own direct protected actual-schema job before OTA;
   `production-schema.yml` remains independently dispatchable. `audit.yml` runs dependency audits, Ruff, and TypeScript checks and
   files findings as issues. `cleanup.yml` manages stale issues; Dependabot

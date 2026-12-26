@@ -26,6 +26,9 @@ export interface ThemeColors {
   successBorder: string;
   danger: string;
   dangerSurface: string;
+  dangerBorder: string;
+  dangerButton: string;
+  onDanger: string;
   streak: string;
   /** The Like heart — deliberately rose, not the streak's orange flame (#114). */
   like: string;
@@ -47,6 +50,10 @@ export interface ThemeColors {
   streakAccentSurface: string;
 }
 
+/** Logo field colour, the same in light and dark mode. Keep in step with the
+ *  splash and adaptive-icon colours in app.config.js. */
+export const brand = { background: '#3730A3' } as const;
+
 export const lightColors: ThemeColors = {
   background: '#F4F5FB',
   surface: '#FFFFFF',
@@ -64,6 +71,9 @@ export const lightColors: ThemeColors = {
   successBorder: '#137A3A',
   danger: '#C81E3A',
   dangerSurface: '#FFF0F2',
+  dangerBorder: '#EF4444',
+  dangerButton: '#DC2626',
+  onDanger: '#FFFFFF',
   streak: '#F97316',
   like: '#E11D48',
   border: '#E9EBF4',
@@ -101,6 +111,9 @@ export const darkColors: ThemeColors = {
   successBorder: '#34D399',
   danger: '#FB7185',
   dangerSurface: '#3A1520',
+  dangerBorder: '#EF4444',
+  dangerButton: '#DC2626',
+  onDanger: '#FFFFFF',
   streak: '#FB923C',
   like: '#FB7185',
   border: '#20263D',

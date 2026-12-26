@@ -2,17 +2,18 @@ import { useRefreshControl } from '../hooks/useRefreshControl';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConceptActions } from '../components/ConceptActions';
 import { ConceptCard } from '../components/ConceptCard';
 import { LessonResources } from '../components/LessonResources';
+import { FadeInView, SkeletonBlock, SkeletonConceptCard } from '../components/Skeleton';
 import { UnavailableState } from '../components/UnavailableState';
 import { useOnline } from '../context/ConnectivityContext';
 import { useTheme } from '../context/ThemeContext';
 import { CONCEPTS_BY_ID } from '../data/concepts';
 import { fetchConcept, isConceptUnavailable } from '../services/conceptApi';
 import { RootStackParamList } from '../navigation';
-import { scaleFont, scaleIcon, spacing, ThemeColors, typography } from '../theme';
+import { radius, scaleFont, scaleIcon, spacing, ThemeColors, typography } from '../theme';
 import { Concept } from '../types';
 
 type Status = 'loading' | 'ready' | 'error';
@@ -99,9 +100,11 @@ export function ConceptDetailScreen() {
       </View>
 
       {status === 'loading' ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+        <ScrollView contentContainerStyle={styles.content} accessibilityLabel="Loading concept">
+          <SkeletonConceptCard />
+          <SkeletonBlock style={{ width: 220, height: 48, borderRadius: radius.pill }} />
+          <SkeletonBlock style={{ width: '100%', height: 112, borderRadius: radius.lg }} />
+        </ScrollView>
       ) : status === 'error' || !concept ? (
         <View style={styles.center}>
           <UnavailableState
@@ -114,9 +117,11 @@ export function ConceptDetailScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.content} refreshControl={refreshUI.control}>
           {refreshUI.action}
-          <ConceptCard concept={concept} />
-          <ConceptActions concept={concept} />
-          <LessonResources concept={concept} />
+          <FadeInView style={styles.readyStack}>
+            <ConceptCard concept={concept} />
+            <ConceptActions concept={concept} />
+            <LessonResources concept={concept} />
+          </FadeInView>
         </ScrollView>
       )}
     </View>
@@ -136,5 +141,6 @@ const createStyles = (colors: ThemeColors) =>
     heading: { ...typography.title, fontSize: scaleFont(22), color: colors.text, flexShrink: 1 },
     closeButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
     content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
+    readyStack: { gap: spacing.md },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl },
   });

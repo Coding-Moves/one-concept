@@ -1,82 +1,209 @@
-# PRs check the operator ledger without production secrets. The separate,
-# protected main-only job verifies actual database objects; the ledger alone
-# cannot establish that SQL ran. Neither job applies migrations.
+# Automated, idempotent database migration validation and execution.
+#
+# - pull_request (develop, main): runs the secret-free "Migrations applied check"
+#   job to validate migration ordering, backend/schema/contract.json SHA-256
+#   parity, and immutability of existing SQL files.
+# - push to develop or workflow_dispatch (target=staging on develop): applies
+#   pending migrations to staging inside the `supabase-staging` environment and
+#   verifies the actual schema.
+# - push to main (every merged release PR) or workflow_dispatch
+#   (target=production on main): applies pending migrations to production inside
+#   the protected `production-schema` environment and verifies the actual schema
+#   and cutover/storage invariants.
 name: Migrations applied check
 
 on:
-  push:
-    branches: [main]
   pull_request:
-    branches: [main]
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Database target to migrate and verify (staging on develop; production on main)"
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+      dry_run:
+        description: "Preview pending migrations without modifying the database"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: migrations-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  production-schema:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    name: Verify production schema
+  check:
+    # Keep the exact check context name ("Migrations applied check") stable.
+    name: Migrations applied check
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: production-schema
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Require current main revision
-        run: |
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Install verifier dependencies without production credentials
-        run: python -m pip install --requirement backend/requirements.txt
-      - name: Check actual target schema without writing to the database
-        working-directory: backend
+
+      - name: Validate manual dispatch target matches branch
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
         env:
-          DIRECT_URL: ${{ secrets.PRODUCTION_SCHEMA_DIRECT_URL }}
-        run: python -m app.workers.schema_check
-
-  check:
-    # Explicit name so the reported check context is stable and descriptive
-    # ("Migrations applied check") — it's a required status check on main.
-    name: Migrations applied check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Flag migrations not recorded as applied to production
-        working-directory: backend/migrations
+          TARGET: ${{ inputs.target }}
         run: |
-          ledger=applied.txt
-          if [ ! -f "$ledger" ]; then
-            echo "::error::$ledger is missing — the migrations ledger must exist."
+          set -euo pipefail
+          if [ "$TARGET" = "production" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production migrations must be dispatched from refs/heads/main."
+            exit 1
+          fi
+          if [ "$TARGET" = "staging" ] && [ "$GITHUB_REF" != "refs/heads/develop" ]; then
+            echo "::error::Staging migrations must be dispatched from refs/heads/develop."
             exit 1
           fi
 
-          shopt -s nullglob
-          missing=()
-          for f in *.sql; do
-            grep -qxF "$f" "$ledger" || missing+=("$f")
-          done
-
-          if [ ${#missing[@]} -eq 0 ]; then
-            echo "✓ All backend/migrations/*.sql files are recorded as applied to production."
-            exit 0
+      - name: Validate migration ordering, schema contract sync, and immutability
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            python3 backend/tools/apply_migrations.py \
+              --validate-pr \
+              --base-ref "origin/${BASE_REF}" \
+              --step-summary
+          else
+            python3 backend/tools/apply_migrations.py \
+              --validate-pr \
+              --step-summary
           fi
 
-          {
-            echo "## ⚠️ Migrations not applied to production"
-            echo ""
-            echo "These \`backend/migrations/*.sql\` files are **not** listed in \`applied.txt\`, so they may ship in the code without ever having been run on the production database:"
-            echo ""
-            for f in "${missing[@]}"; do echo "- \`$f\`"; done
-            echo ""
-            echo "**Before this release reaches main:** run each on prod —"
-            echo "Supabase → SQL Editor, or \`psql \"\$DIRECT_URL\" -f backend/migrations/<file>\` —"
-            echo "then add its filename to \`backend/migrations/applied.txt\` in this PR."
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+  migrate-staging:
+    name: Apply and verify staging migrations
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.target == 'staging'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: supabase-staging
+    env:
+      STAGING_PROJECT_REF: ${{ vars.SUPABASE_STAGING_PROJECT_REF }}
+      PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
+      SUPABASE_STAGING_DATABASE_URL: ${{ secrets.SUPABASE_STAGING_DATABASE_URL }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-          echo "::error::Unapplied migrations: ${missing[*]}"
-          exit 1
+      - name: Require current develop revision and exact staging target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/develop | cut -f1)" = "$GITHUB_SHA"
+          if [ "$STAGING_PROJECT_REF" != "zhrulokgngjceqgjkcmw" ] || \
+             [ "$PRODUCTION_PROJECT_REF" != "egdszjoesxlccauahmsx" ] || \
+             [ -z "$SUPABASE_STAGING_DATABASE_URL" ]; then
+            echo "::error::Staging migration requires reviewed project refs and SUPABASE_STAGING_DATABASE_URL."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install schema verifier dependencies
+        run: python -m pip install --requirement backend/requirements.txt
+
+      - name: Apply pending migrations to staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=(--target staging --step-summary)
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            flags+=(--dry-run)
+          fi
+          python backend/tools/apply_migrations.py "${flags[@]}"
+
+      - name: Verify actual staging schema after migrations
+        if: inputs.dry_run != true
+        working-directory: backend
+        env:
+          DIRECT_URL: ${{ secrets.SUPABASE_STAGING_DATABASE_URL }}
+        run: python -m app.workers.schema_check
+
+  production-schema:
+    name: Apply and verify production migrations
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.target == 'production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-schema
+    env:
+      PRODUCTION_PROJECT_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
+      STAGING_PROJECT_REF: ${{ vars.SUPABASE_STAGING_PROJECT_REF }}
+      PRODUCTION_SCHEMA_DIRECT_URL: ${{ secrets.PRODUCTION_SCHEMA_DIRECT_URL }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Require current main revision and exact production target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if [ "$PRODUCTION_PROJECT_REF" != "egdszjoesxlccauahmsx" ] || \
+             [ "$STAGING_PROJECT_REF" != "zhrulokgngjceqgjkcmw" ] || \
+             [ -z "$PRODUCTION_SCHEMA_DIRECT_URL" ]; then
+            echo "::error::Production migration requires reviewed project refs and PRODUCTION_SCHEMA_DIRECT_URL."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install schema verifier dependencies
+        run: python -m pip install --requirement backend/requirements.txt
+
+      - name: Apply pending migrations to production
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=(--target production --step-summary)
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            flags+=(--dry-run)
+          fi
+          python backend/tools/apply_migrations.py "${flags[@]}"
+
+      - name: Verify actual production schema after migrations
+        if: inputs.dry_run != true
+        working-directory: backend
+        env:
+          DIRECT_URL: ${{ secrets.PRODUCTION_SCHEMA_DIRECT_URL }}
+        run: |
+          python -m app.workers.schema_check
+          python -m tools.verify_supabase_cutover_schema

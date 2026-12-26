@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { FadeInView, SkeletonPathRow } from '../components/Skeleton';
 import { Surface } from '../components/Surface';
 import { UnavailableState } from '../components/UnavailableState';
 import { useAuth } from '../context/AuthContext';
@@ -39,15 +40,21 @@ export function SubtopicQuizzesScreen() {
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <ScreenHeader eyebrow="Optional deeper practice" title="Learning path quizzes" subtitle="Use reviewed questions to revisit a path you have completed. Daily learning stays independent." />
-    {loading ? <View style={styles.loading}><ActivityIndicator size="large" color={colors.primary} /><Text style={styles.muted}>Checking your completed paths…</Text></View> : null}
+    {loading ? (
+      <View style={styles.skeletonList} accessibilityLabel="Checking your completed paths">
+        <SkeletonPathRow />
+        <SkeletonPathRow />
+        <SkeletonPathRow />
+      </View>
+    ) : null}
     {!loading && error ? <UnavailableState offline={!online} error={error} message="Your optional quizzes are still here. Connect and try again." onRetry={load} /> : null}
-    {!loading && !error && completed.length === 0 ? <Surface tone="subtle" style={styles.empty}>
+    {!loading && !error && completed.length === 0 ? <FadeInView><Surface tone="subtle" style={styles.empty}>
       <Ionicons name="layers-outline" size={scaleIcon(26)} color={colors.primary} />
       <Text style={styles.cardTitle}>Complete a learning path first</Text>
       <Text style={styles.copy}>When every current concept in a subtopic is complete, an optional quiz can be prepared here.</Text>
       <PrimaryButton label="Check again" onPress={load} />
-    </Surface> : null}
-    {!loading && !error ? completed.map(item => <Pressable
+    </Surface></FadeInView> : null}
+    {!loading && !error && completed.length > 0 ? <FadeInView style={styles.skeletonList}>{completed.map(item => <Pressable
       key={item.completion_id}
       onPress={() => navigation.navigate('SubtopicQuiz', {
         completionId: item.completion_id!, topicName: item.topic_name, subtopicName: item.subtopic_name,
@@ -64,15 +71,14 @@ export function SubtopicQuizzesScreen() {
         </View>
       </View>
       <Ionicons name="chevron-forward" size={scaleIcon(20)} color={colors.textMuted} />
-    </Pressable>) : null}
+    </Pressable>)}</FadeInView> : null}
   </ScrollView>;
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-  loading: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.md },
-  muted: { color: colors.textMuted, fontSize: scaleFont(15) },
+  skeletonList: { gap: spacing.md },
   empty: { alignItems: 'flex-start', gap: spacing.md },
   cardTitle: { ...typography.heading, color: colors.text },
   copy: { color: colors.textSecondary, fontSize: scaleFont(15), lineHeight: scaleFont(22) },

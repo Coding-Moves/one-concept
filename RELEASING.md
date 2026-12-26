@@ -7,11 +7,11 @@ Production release flow. Keep it boring and repeatable.
   (This is our internal flow — the project doesn't take outside PRs; see
   [CONTRIBUTING.md](CONTRIBUTING.md).)
 - `main` is production. A release is a single PR **develop → main** (no `release/*` branch).
-- Merging into `develop` (when migration/schema files change) automatically runs
-  `.github/workflows/migrations.yml` against staging (`supabase-staging`).
-  Merging the release PR into `main` automatically runs
-  `.github/workflows/migrations.yml` against production (`production-schema`) to
-  apply pending SQL migrations and verify the live schema.
+- Merging into `develop` automatically runs `.github/workflows/migrations.yml`
+  against staging (`supabase-staging`). Merging the release PR into `main`
+  automatically runs `.github/workflows/migrations.yml` against production
+  (`production-schema`) to apply pending SQL migrations and verify the live
+  schema.
 - After merging to `main`, dispatch the protected
   `.github/workflows/supabase-production-deploy.yml` workflow for that exact
   commit (which also idempotently applies any pending migrations before
@@ -108,11 +108,12 @@ idempotently before Edge deploys in `supabase-staging-deploy.yml` and
   `backend/schema/contract.json` SHA-256 parity, and immutability against the
   base branch, and posts a step summary listing any new migrations that will
   auto-apply on merge. PR jobs never receive database credentials.
-- **On merge to `develop` (staging):** when migration, schema, or runner files
-  change (or on manual `workflow_dispatch` with `target=staging`), the
-  `supabase-staging` environment job applies pending migrations in order to
-  `zhrulokgngjceqgjkcmw`, reloads the PostgREST schema cache, and runs
-  `python -m app.workers.schema_check`.
+- **On merge to `develop` (staging):** every push to `develop` (and manual
+  `workflow_dispatch` with `target=staging`) runs the `supabase-staging`
+  environment job against `zhrulokgngjceqgjkcmw`, idempotently applying any
+  pending migrations in order, reloading the PostgREST schema cache, and
+  running `python -m app.workers.schema_check` (so pending migrations remain
+  eligible even after newer pushes).
 - **On merge to `main` (production):** every merged release PR (and manual
   `workflow_dispatch` with `target=production`) runs the `production-schema`
   environment job against `egdszjoesxlccauahmsx`, applying pending migrations

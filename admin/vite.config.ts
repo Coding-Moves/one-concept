@@ -10,7 +10,6 @@ export default defineConfig(({ command, mode }) => {
   const config = command === "build"
     ? readConfig({ ...loadEnv(mode, process.cwd(), ""), ...process.env })
     : undefined;
-  const isCloudflareTarget = process.env.DEPLOY_TARGET === "cloudflare";
   return {
     plugins: [
       react(),
@@ -38,38 +37,36 @@ export default defineConfig(({ command, mode }) => {
                 supabaseUrl: config.supabaseUrl,
                 key: config.key,
               })});\n`);
-            if (isCloudflareTarget) {
-              // Flatten directory-index pages and relocate colliding .html files
-              // into flat dist/*.html assets so Cloudflare Pages serves exact
-              // 200 responses without 308 trailing-slash or .html redirects.
-              for (const [source, destination] of [
-                ["dist/privacy.html", "dist/review-privacy.html"],
-                ["dist/about.html", "dist/review-about.html"],
-                ["dist/privacy/index.html", "dist/learner-privacy.html"],
-                ["dist/delete-account/index.html", "dist/delete-account.html"],
-                ["dist/confirmed/index.html", "dist/confirmed.html"],
-                ["dist/reset-password/index.html", "dist/reset-password.html"],
-                ["dist/p/index.html", "dist/p.html"],
-              ]) {
-                const srcPath = resolve(source);
-                if (existsSync(srcPath)) {
-                  renameSync(srcPath, resolve(destination));
-                }
+            // Flatten directory-index pages and relocate colliding .html files
+            // into flat dist/*.html assets so Cloudflare Pages serves exact
+            // 200 responses without 308 trailing-slash or .html redirects.
+            for (const [source, destination] of [
+              ["dist/privacy.html", "dist/review-privacy.html"],
+              ["dist/about.html", "dist/review-about.html"],
+              ["dist/privacy/index.html", "dist/learner-privacy.html"],
+              ["dist/delete-account/index.html", "dist/delete-account.html"],
+              ["dist/confirmed/index.html", "dist/confirmed.html"],
+              ["dist/reset-password/index.html", "dist/reset-password.html"],
+              ["dist/p/index.html", "dist/p.html"],
+            ]) {
+              const srcPath = resolve(source);
+              if (existsSync(srcPath)) {
+                renameSync(srcPath, resolve(destination));
               }
-              for (const emptyDir of [
-                "dist/privacy",
-                "dist/delete-account",
-                "dist/confirmed",
-                "dist/reset-password",
-                "dist/p",
-              ]) {
-                const dirPath = resolve(emptyDir);
-                if (existsSync(dirPath)) {
-                  rmdirSync(dirPath);
-                }
-              }
-              writeFileSync(resolve("dist/_redirects"), cloudflarePagesRedirects());
             }
+            for (const emptyDir of [
+              "dist/privacy",
+              "dist/delete-account",
+              "dist/confirmed",
+              "dist/reset-password",
+              "dist/p",
+            ]) {
+              const dirPath = resolve(emptyDir);
+              if (existsSync(dirPath)) {
+                rmdirSync(dirPath);
+              }
+            }
+            writeFileSync(resolve("dist/_redirects"), cloudflarePagesRedirects());
           }
         },
       },

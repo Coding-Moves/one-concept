@@ -48,7 +48,6 @@ jobs:
     timeout-minutes: 15
     env:
       CLOUDFLARE_PROJECT_NAME: one-concept-review
-      DEPLOY_TARGET: cloudflare
     steps:
       - uses: actions/checkout@v7
         with:

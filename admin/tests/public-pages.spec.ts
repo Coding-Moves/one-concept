@@ -38,7 +38,7 @@ test("public account deletion page explains in-app and email deletion steps", as
   await expect(page.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
 });
 
-test("Netlify confirmation stays neutral until an Auth redirect and clears its session", async ({ page }) => {
+test("hosted confirmation stays neutral until an Auth redirect and clears its session", async ({ page }) => {
   const html = await readFile(resolve("public/confirmed/index.html"), "utf8");
   await page.route("**/confirmed", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto("/confirmed");
@@ -57,7 +57,7 @@ test("Netlify confirmation stays neutral until an Auth redirect and clears its s
   await expect(page).toHaveURL(/\/confirmed$/);
 });
 
-test("Netlify confirmation forwards a recovery session through the legacy reset link to the account page", async ({ page }) => {
+test("hosted confirmation forwards a recovery session through the legacy reset link to the account page", async ({ page }) => {
   const html = await readFile(resolve("public/confirmed/index.html"), "utf8");
   const reset = await readFile(resolve("public/reset-password/index.html"), "utf8");
   await page.route("**/confirmed", route => route.fulfill({ contentType: "text/html", body: html }));

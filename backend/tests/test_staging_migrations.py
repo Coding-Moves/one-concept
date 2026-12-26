@@ -308,6 +308,11 @@ async def test_incremental_signatures_resolve_after_ordered_migrations(session):
             assert (await session.execute(text("""select prosecdef from pg_proc
                 where oid = to_regprocedure(:signature)"""),
                 {"signature": signature[8:]})).scalar_one()
+        elif signature in runner.FUNCTION_BODY_PROBES:
+            function_name, marker = runner.FUNCTION_BODY_PROBES[signature]
+            assert (await session.execute(text("""select position(:marker in coalesce(
+                pg_get_functiondef(to_regprocedure(:signature)), '')) > 0"""),
+                {"marker": marker, "signature": function_name})).scalar_one()
         else:
             assert (await session.execute(text("select to_regprocedure(:signature) is not null"),
                 {"signature": signature})).scalar_one()

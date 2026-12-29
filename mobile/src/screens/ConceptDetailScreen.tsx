@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConceptActions } from '../components/ConceptActions';
 import { ConceptCard } from '../components/ConceptCard';
-import { LessonResources } from '../components/LessonResources';
 import { FadeInView, SkeletonBlock, SkeletonConceptCard } from '../components/Skeleton';
 import { UnavailableState } from '../components/UnavailableState';
 import { useOnline } from '../context/ConnectivityContext';
@@ -120,7 +119,6 @@ export function ConceptDetailScreen() {
           <FadeInView style={styles.readyStack}>
             <ConceptCard concept={concept} />
             <ConceptActions concept={concept} />
-            <LessonResources concept={concept} />
           </FadeInView>
         </ScrollView>
       )}

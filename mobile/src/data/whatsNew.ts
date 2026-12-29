@@ -22,6 +22,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: '1.11.1',
+    highlights: [
+      'Stay focused on your lesson in Today, History, and Saved without unreliable outside tutorial and reading searches.',
+    ],
+  },
+  {
     version: '1.11.0',
     highlights: [
       'Fresh One Concept Open Book app icon, opening animation, and splash screen across your device and account pages.',

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Lesson } from "./types";
 import { Field } from "./ui";
 import { MarkdownText } from "./MarkdownText";
@@ -134,6 +135,12 @@ export function LessonEditor({
     flashcard: { front: "", back: "" },
     mcqs: [],
   };
+  const references = Array.isArray(curriculum.references)
+    ? curriculum.references
+    : [];
+  const [sourceMetadataOpen, setSourceMetadataOpen] = useState(
+    () => references.length === 0,
+  );
   function text(key: "title" | "summary" | "example", title: string) {
     return (
       <Field title={title}>
@@ -193,6 +200,94 @@ export function LessonEditor({
           }
         />
       </Field>
+      <details
+        className="source-metadata"
+        open={sourceMetadataOpen}
+        onToggle={(event) => setSourceMetadataOpen(event.currentTarget.open)}
+      >
+        <summary>
+          Source metadata ({references.length || "required"})
+        </summary>
+        <div className="source-metadata-content">
+          <p className="muted">
+            Add at least one source record before saving a correction. Titles
+            and URLs stay editable as text and do not appear as clickable links
+            in lesson views.
+          </p>
+          {references.map((reference, index) => (
+            <div key={index}>
+              <Field title={`Source record ${index + 1} title`}>
+                <input
+                  value={reference.title}
+                  onChange={(event) =>
+                    onChange({
+                      ...body,
+                      curriculum: {
+                        ...curriculum,
+                        references: references.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, title: event.target.value }
+                            : item,
+                        ),
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field title={`Source record ${index + 1} URL`}>
+                <input
+                  type="url"
+                  value={reference.url}
+                  onChange={(event) =>
+                    onChange({
+                      ...body,
+                      curriculum: {
+                        ...curriculum,
+                        references: references.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, url: event.target.value }
+                            : item,
+                        ),
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...body,
+                    curriculum: {
+                      ...curriculum,
+                      references: references.filter(
+                        (_item, itemIndex) => itemIndex !== index,
+                      ),
+                    },
+                  })
+                }
+              >
+                Remove source record {index + 1}
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            disabled={references.length >= 10}
+            onClick={() =>
+              onChange({
+                ...body,
+                curriculum: {
+                  ...curriculum,
+                  references: [...references, { title: "", url: "" }],
+                },
+              })
+            }
+          >
+            Add source record
+          </button>
+        </div>
+      </details>
       <h3>Flashcard</h3>
       {(["front", "back"] as const).map((side) => (
         <Field key={side} title={`Flashcard ${side}`}>

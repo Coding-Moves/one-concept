@@ -66,7 +66,8 @@ describe("lesson Markdown", () => {
     expect(editor).toContain("Lesson Markdown preview");
     expect(editor).toContain("<strong>machine-readable</strong>");
     expect(editor).toContain("<pre><code class=\"language-json\">");
-    expect(editor).not.toContain("Wrong destination");
+    expect(editor).toContain('value="https://example.test/wrong"');
+    expect(editor).not.toContain('href="https://example.test/wrong"');
   });
 
   it("does not render lesson reference links", () => {

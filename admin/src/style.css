@@ -637,6 +637,10 @@ main {
 .lesson-markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .lesson-markdown th, .lesson-markdown td { border: 1px solid var(--line); padding: 6px 10px; }
 .lesson-markdown-inline { display: inline; }
+.source-metadata { margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; }
+.source-metadata summary { cursor: pointer; padding: 12px; font-weight: 650; }
+.source-metadata[open] summary { border-bottom: 1px solid var(--line); }
+.source-metadata-content { padding: 0 12px 12px; }
 .editor-preview { margin-top: 24px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
 .example {
   padding: 20px !important;

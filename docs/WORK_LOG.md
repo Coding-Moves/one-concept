@@ -7,6 +7,15 @@ claims as completed work.
 
 ## Current status
 
+### Reviewer content links and mobile Resources removal — 2026-12-29
+
+- **Scope:** Remove lesson source links from the shared owner/reviewer workspace and remove the mobile Today/History/Saved external tutorial and reading block. Keep curriculum source metadata and the server approval contract, plus manual corrections, AI correction requests, human review, and approval/publishing. Prepare the mobile update as version `1.11.1` with a matching one-time What's New card; keep the production runtime at `1.11.0` because this is a JavaScript-only change.
+- **Branch / base:** `codex/reviewer-markdown-cleanup` from `github/develop` at `f36d38d`.
+- **Implementation:** Label the lesson's explanation as Theory, make Markdown and fenced-code support explicit in the editor, and verify both Theory and Worked example render in the live preview. Hide reference URLs from lesson and change views without rewriting existing lesson data. Remove the mobile resource block and its unused search service.
+- **Validation:** Admin: 29 Vitest tests, TypeScript, fixture-configured production build, all 83 Playwright browser tests, and a final Markdown-preview browser test passed. Mobile: 127 Node tests, TypeScript, Expo web fixture export, and the removed-links browser check passed in both themes on Today, History, and Saved. The matching `1.11.1` What's New card passed the responsive/offline browser check. `git diff --check` passed.
+- **Live website diagnosis:** `review.oneconcept.codingmoves.com` still CNAMEs to `coding-moves-one-concept-review.netlify.app`; its certificate does not cover the custom hostname and the Netlify origin returns HTTP 404. Production Cloudflare Pages deployment and custom-domain/DNS cutover remain separate from this code PR.
+- **PR / handoff:** One focused `develop` PR to be opened after validation. This prepares the `1.11.1` Play Store release, but production delivery still needs a separate `develop` → `main` release after the staging migration and deploy gates pass. The live reviewer hostname also needs its production Pages/DNS cutover; the local code PR does not change DNS.
+
 ### Staging migration baseline recovery — 2026-12-26
 
 - [PR #575](https://github.com/Coding-Moves/one-concept/pull/575) merged into `develop` at `7f4baee`. Its first automatic staging run ([51954795542](https://github.com/Coding-Moves/one-concept/actions/runs/51954795542)) stopped before applying SQL because the unified runner required the verified `0130` baseline. The staging project follows the documented `0049` baseline and already has reviewed probes through `0130` in `apply_staging_migrations.py`.

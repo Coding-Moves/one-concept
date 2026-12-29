@@ -531,5 +531,5 @@ export async function checkAll(page: Page) {
   await page.getByRole("checkbox", { name: /I checked the facts/ }).check();
   await page
     .getByLabel("Review note or comment")
-    .fill("Checked the full lesson and all answers against the references.");
+    .fill("Checked the facts, theory, worked example, flashcard, and all answers.");
 }

@@ -1,4 +1,3 @@
-import { safeUrl } from "./api";
 import type { Lesson } from "./types";
 import { Field } from "./ui";
 import { MarkdownText } from "./MarkdownText";
@@ -11,28 +10,14 @@ export function Value({ value }: { value: unknown }) {
     </pre>
   );
 }
-export function LessonView({
-  body,
-  links,
-}: {
-  body: Lesson;
-  links: { title: string; url: string }[];
-}) {
+export function LessonView({ body }: { body: Lesson }) {
   // Published legacy lessons may predate the curriculum and recall fields.
   // Show their available text without making an incomplete card look complete.
   const curriculum = body.curriculum;
   const packageData = body.learning_package;
-  const references = Array.isArray(curriculum?.references)
-    ? curriculum.references
-    : [];
   const prerequisites = Array.isArray(curriculum?.prerequisites)
     ? curriculum.prerequisites.filter((slug): slug is string => typeof slug === "string")
     : [];
-  const safeLinks = links.filter((link) => safeUrl(link.url));
-  const groundingRedirects = safeLinks.filter((link) =>
-    new URL(link.url).hostname === "vertexaisearch.cloud.google.com",
-  );
-  const stableLinks = safeLinks.filter((link) => !groundingRedirects.includes(link));
   const flashcard = packageData?.flashcard;
   const questions = Array.isArray(packageData?.mcqs) ? packageData.mcqs : [];
   return (
@@ -40,6 +25,7 @@ export function LessonView({
       <section>
         <p className="eyebrow">01 · CONCEPT</p>
         <h2><MarkdownText value={body.title || "Untitled lesson"} inline /></h2>
+        <h3>Theory</h3>
         <MarkdownText value={body.summary} />
       </section>
       <section className="example">
@@ -66,29 +52,6 @@ export function LessonView({
         ) : (
           <p>No prerequisites.</p>
         )}
-        <h3>References</h3>
-        {references.length && stableLinks.length ? (
-          <>
-            <ul>
-              {stableLinks.map((link, i) => (
-                <li key={i}>
-                  <a
-                    href={safeUrl(link.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <MarkdownText value={link.title} inline links={false} /> ↗
-                  </a>
-                </li>
-              ))}
-            </ul>
-            {groundingRedirects.length > 0 && (
-              <p className="muted">A temporary Google citation is not shown because it can expire and return a 404. Request a correction before approving this lesson.</p>
-            )}
-          </>
-        ) : groundingRedirects.length ? (
-          <p>References need a correction before this lesson can be approved. Its saved Google redirect is temporary and may have expired.</p>
-        ) : <p>References need to be added and checked.</p>}
       </section>
       <section>
         <p className="eyebrow">03 · RECALL</p>
@@ -183,9 +146,9 @@ export function LessonEditor({
   }
   return (
     <div className="editor">
-      <p className="muted">Lesson writing supports Markdown: **bold**, *italic*, `code`, lists, links, and fenced code blocks. URLs, slugs, and settings stay plain text.</p>
+      <p className="muted">Theory and worked examples support Markdown, including headings, lists, links, inline code, and fenced code blocks. The preview shows the rendered result.</p>
       {text("title", "Title")}
-      {text("summary", "Explanation")}
+      {text("summary", "Theory")}
       {text("example", "Worked example")}
       <Field title="Learning objective">
         <textarea
@@ -230,71 +193,6 @@ export function LessonEditor({
           }
         />
       </Field>
-      <h3>References</h3>
-      {curriculum.references.map((r, i) => (
-        <div key={i} className="reference-editor">
-          <Field title={`Reference ${i + 1} title`}>
-            <input
-              value={r.title}
-              onChange={(e) =>
-                onChange({
-                  ...body,
-                  curriculum: {
-                    ...curriculum,
-                    references: curriculum.references.map((x, j) =>
-                      j === i ? { ...x, title: e.target.value } : x,
-                    ),
-                  },
-                })
-              }
-            />
-          </Field>
-          <Field title={`Reference ${i + 1} URL`}>
-            <input
-              type="url"
-              value={r.url}
-              onChange={(e) =>
-                onChange({
-                  ...body,
-                  curriculum: {
-                    ...curriculum,
-                    references: curriculum.references.map((x, j) =>
-                      j === i ? { ...x, url: e.target.value } : x,
-                    ),
-                  },
-                })
-              }
-            />
-          </Field>
-          <button
-            onClick={() =>
-              onChange({
-                ...body,
-                curriculum: {
-                  ...curriculum,
-                  references: curriculum.references.filter((_, j) => j !== i),
-                },
-              })
-            }
-          >
-            Remove reference {i + 1}
-          </button>
-        </div>
-      ))}
-      <button
-        disabled={curriculum.references.length >= 10}
-        onClick={() =>
-          onChange({
-            ...body,
-            curriculum: {
-              ...curriculum,
-              references: [...curriculum.references, { title: "", url: "" }],
-            },
-          })
-        }
-      >
-        Add reference
-      </button>
       <h3>Flashcard</h3>
       {(["front", "back"] as const).map((side) => (
         <Field key={side} title={`Flashcard ${side}`}>
@@ -379,7 +277,7 @@ export function LessonEditor({
       })}
       <section className="editor-preview" aria-label="Lesson Markdown preview">
         <h3>Preview before saving</h3>
-        <LessonView body={{ ...body, curriculum, learning_package: pack }} links={curriculum.references} />
+        <LessonView body={{ ...body, curriculum, learning_package: pack }} />
       </section>
     </div>
   );

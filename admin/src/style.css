@@ -853,12 +853,6 @@ dd {
 .skip:focus {
   top: 10px;
 }
-.reference-editor {
-  padding: 15px;
-  background: var(--bg);
-  border-radius: 10px;
-  margin-bottom: 20px;
-}
 @media (max-width: 1150px) {
   .sidebar {
     width: 205px;

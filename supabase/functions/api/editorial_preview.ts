@@ -109,6 +109,11 @@ function bodyErrors(body: ObjectValue): Array<{ field: string; message: string }
           try {
             const url = new URL(ref.url);
             if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw Error();
+            if (url.hostname.toLowerCase().replace(/\.$/, '') ===
+              'vertexaisearch.cloud.google.com') {
+              error(`curriculum.references.${index}.url`,
+                'Replace temporary Google grounding redirects with a direct source URL');
+            }
           } catch { error(`curriculum.references.${index}.url`, 'Invalid URL'); }
         }
       }

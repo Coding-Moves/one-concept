@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { command } from "./api";
 import type { Api } from "./api";
 import type { Route } from "./App";
@@ -20,8 +20,11 @@ export function Generation({
     [note, setNote] = useState(""),
     [notice, setNotice] = useState(""),
     [refresh, setRefresh] = useState(0),
+    [jobsRefresh, setJobsRefresh] = useState(0),
+    [readyJob, setReadyJob] = useState<Job | null>(null),
     [futureReady, setFutureReady] = useState(false),
     [cursor, setCursor] = useState("");
+  const observedJobStatuses = useRef(new Map<string, string>());
   useEffect(() => {
     let active = true;
     allPages<Taxon>(api, "/taxonomy")
@@ -38,14 +41,46 @@ export function Generation({
     "/generation-jobs?limit=25" +
       (topic ? "&topic_id=" + topic : "") +
       (cursor ? "&cursor=" + cursor : ""),
-    refresh,
+    jobsRefresh,
   );
+  useEffect(() => {
+    const refreshJobs = () => {
+      if (document.visibilityState === "visible")
+        setJobsRefresh((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", refreshJobs);
+    const timer = setInterval(refreshJobs, 15000);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshJobs);
+      clearInterval(timer);
+    };
+  }, []);
+  useEffect(() => {
+    if (!jobs.data) return;
+    let newlyReady: Job | null = null;
+    for (const job of jobs.data.items) {
+      const previous = observedJobStatuses.current.get(job.id);
+      if (
+        previous &&
+        ["pending", "generating"].includes(previous) &&
+        job.status === "ready_for_review"
+      )
+        newlyReady = job;
+      observedJobStatuses.current.set(job.id, job.status);
+    }
+    setReadyJob(
+      newlyReady ||
+        jobs.data.items.find((job) => job.status === "ready_for_review") ||
+        null,
+    );
+  }, [jobs.data]);
   const op = useCommand(api, () => {
     setNote("");
     setNotice(
       "Demand recorded. The scheduled worker will prepare private drafts within the available quota and review capacity.",
     );
     setRefresh((n) => n + 1);
+    setJobsRefresh((n) => n + 1);
   });
   const topics = [
     ...new Map(
@@ -54,6 +89,7 @@ export function Generation({
         .map((t) => [t.topic_id, t.topic_name]),
     ).entries(),
   ];
+  const readyRevisionId = readyJob?.result_revision_id;
   return (
     <>
       <div className="page-heading">
@@ -138,10 +174,44 @@ export function Generation({
       <section className="card">
         <div className="heading-row">
           <h2>AI correction requests</h2>
-          <button onClick={() => setRefresh((n) => n + 1)}>
+          <button
+            onClick={() => {
+              setRefresh((n) => n + 1);
+              setJobsRefresh((n) => n + 1);
+            }}
+          >
             Refresh status
           </button>
         </div>
+        <p className="muted">
+          Request status refreshes automatically while this page is visible.
+        </p>
+        {readyJob && (
+          <Notice>
+            AI correction #{shortId(readyJob.id)} is ready for review. It is
+            still a private draft and must pass the normal review and approval
+            flow.{" "}
+            {readyRevisionId ? (
+              <button
+                onClick={() =>
+                  navigate({
+                    view: "review",
+                    kind: "revisions",
+                    id: readyRevisionId,
+                    from: "generation",
+                  })
+                }
+              >
+                Review corrected draft
+              </button>
+            ) : (
+              <span>
+                The corrected draft link is unavailable; refresh status or
+                contact the owner.
+              </span>
+            )}
+          </Notice>
+        )}
         {jobs.error && <Notice error>{jobs.error}</Notice>}
         {jobs.loading ? (
           <Notice>Loading requests…</Notice>

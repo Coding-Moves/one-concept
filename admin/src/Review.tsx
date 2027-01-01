@@ -17,6 +17,7 @@ import { allPages, Badge, Field, Notice, message } from "./ui";
 import { LessonEditor, LessonView, Value } from "./LessonView";
 import { MarkdownText } from "./MarkdownText";
 import { editableLesson } from "./lesson";
+import { visibleLessonDiff } from "./reviewDiff";
 import { useCommand } from "./useCommand";
 export function Review({
   api,
@@ -73,6 +74,7 @@ export function Review({
     [jobs, setJobs] = useState<Job[]>([]);
   const sequence = useRef(0),
     current = useRef<Detail | null>(null),
+    observedJobStatuses = useRef(new Map<string, string>()),
     cid = detail?.concept_id || id;
   const can = (cap: string) => me.member.capabilities.includes(cap as never);
   async function load(): Promise<Detail | null> {
@@ -179,22 +181,43 @@ export function Review({
   useEffect(() => {
     let active = true;
     if (!detail) return;
-    const refreshJobs = () => allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
-      .then((rows) => {
-        if (active) setJobs(rows.filter((j) => j.concept_id === cid));
-      })
-      .catch((e) => {
-        if (active && !(e instanceof ApiError && e.status === 499))
-          setError(
-            "AI correction status could not be refreshed. Reload to try again.",
-          );
-      });
+    const refreshJobs = () =>
+      allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
+        .then((rows) => {
+          if (!active) return;
+          const conceptJobs = rows.filter((j) => j.concept_id === cid);
+          let newlyReady: Job | null = null;
+          for (const job of conceptJobs) {
+            const previous = observedJobStatuses.current.get(job.id);
+            if (
+              previous &&
+              ["pending", "generating"].includes(previous) &&
+              job.status === "ready_for_review"
+            )
+              newlyReady = job;
+            observedJobStatuses.current.set(job.id, job.status);
+          }
+          setJobs(conceptJobs);
+          if (newlyReady)
+            setNotice(
+              `AI correction #${shortId(newlyReady.id)} is ready for review. Open the corrected draft below; it has not been published.`,
+            );
+        })
+        .catch((e) => {
+          if (active && !(e instanceof ApiError && e.status === 499))
+            setError(
+              "AI correction status could not be refreshed. Reload to try again.",
+            );
+        });
     void refreshJobs();
-    const timer = setInterval(() => {
+    const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshJobs();
-    }, 15000);
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const timer = setInterval(refreshWhenVisible, 15000);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       clearInterval(timer);
     };
   // Keep Reload useful: it replaces `detail` with a fresh response while the
@@ -224,6 +247,7 @@ export function Review({
       </section>
     );
   const complete = reviewConfirmed;
+  const changedFields = visibleLessonDiff(detail.diff);
   const blocked =
     op.busy || !!op.pending || op.conflict || stale || editNeedsReview;
   const decisionBlocked = blocked || !!edit;
@@ -237,7 +261,7 @@ export function Review({
       ? "Submitted complete draft for human review."
       : action === "publish"
         ? "Published the previously approved revision."
-        : "Reviewed the lesson, practice answers, and cited references.";
+        : "Reviewed the lesson, theory, worked example, and practice answers.";
     void op.send({
       path: path + "/actions",
       method: "POST",
@@ -421,7 +445,6 @@ export function Review({
           {latestConcept.body ? (
             <LessonView
               body={latestConcept.body}
-              links={latestConcept.source_links}
             />
           ) : (
             <Value value={latestConcept.body} />
@@ -463,7 +486,7 @@ export function Review({
                         : "This older lesson is incomplete. Read what exists below, then prepare a correction before verification."}
                     </Notice>
                   )}
-                <LessonView body={detail.body} links={detail.source_links} />
+                <LessonView body={detail.body} />
                 </>
               ) : (
                 <>
@@ -481,11 +504,11 @@ export function Review({
                     : "Changes from the current lesson"}
                 </h2>
                 <p>
-                  Compare every changed field, including practice questions and
-                  references.
+                  Compare every changed lesson field, including theory,
+                  worked examples, and practice questions.
                 </p>
-                {detail.diff?.length ? (
-                  detail.diff.map((d) => (
+                {changedFields.length ? (
+                  changedFields.map((d) => (
                     <section key={d.field}>
                       <h3>{label(d.field)}</h3>
                       <div className="diff">
@@ -609,8 +632,9 @@ export function Review({
               </Notice>
             )}
             <p className="muted">
-              Automated checks do not verify facts. Read every section and check
-              the sources.
+              Automated checks do not verify facts. Read the theory, worked
+              example, and practice answers, and independently verify important
+              claims.
             </p>
             {detail.validation.valid && ((revision &&
               detail.status === "pending_review" &&
@@ -628,7 +652,7 @@ export function Review({
                     checked={reviewConfirmed}
                     onChange={(e) => setReviewConfirmed(e.target.checked)}
                   />
-                  I checked the facts, source links, flashcard, and all three questions.
+                  I checked the facts, theory, worked example, flashcard, and all three questions.
                 </label>
               </fieldset>
             )}

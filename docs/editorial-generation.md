@@ -97,6 +97,13 @@ stateDiagram-v2
    published attribution. `ready_for_review` describes the job; the revision is
    still `draft` and needs normal submission and human review.
 
+The reviewer detail and AI Requests pages refresh job status every 15 seconds
+while visible and immediately when a browser tab becomes visible. When a job
+finishes, the workspace announces that the private correction is ready and links
+directly to its draft. Reopening the page loads the current job status. This is an
+in-app update, not an email or push notification; AI output is never submitted,
+approved or published automatically.
+
 AI revisions rewrite the summary, example, flashcard and MCQs. The curated title,
 subtopic, objective, references and prerequisite plan stay fixed. Use the existing
 manual staging endpoint for those changes or if AI is unavailable. No provider

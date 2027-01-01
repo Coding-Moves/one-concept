@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MarkdownText } from "./MarkdownText";
-import { LessonView } from "./LessonView";
+import { LessonEditor, LessonView } from "./LessonView";
 import { editableLesson } from "./lesson";
 
 describe("lesson Markdown", () => {
@@ -40,27 +40,46 @@ describe("lesson Markdown", () => {
   });
 
   it("uses the same renderer in the reviewer and owner lesson view", () => {
-    const body = editableLesson({ title: "## Structured Logging", summary: "A **machine-readable** record.", example: "```json\n{\"user_id\":123}\n```" });
-    const html = renderToStaticMarkup(<LessonView body={body} links={[]} />);
+    const body = editableLesson({
+      title: "## Structured Logging",
+      summary: "## Theory\n\nA **machine-readable** record.\n\n```ts\nconst enabled = true;\n```",
+      example: "A worked example with `JSON`.\n\n```json\n{\"user_id\":123}\n```",
+      curriculum: {
+        objective: "Read a structured record.",
+        difficulty: 1,
+        prerequisites: [],
+        references: [{ title: "Wrong destination", url: "https://example.test/wrong" }],
+      },
+    });
+    const html = renderToStaticMarkup(<LessonView body={body} />);
     expect(html).toContain("Structured Logging");
     expect(html).not.toContain("## Structured Logging");
     expect(html).toContain("<strong>machine-readable</strong>");
+    expect(html).toContain("<h3>Theory</h3>");
+    expect(html).toContain("md-token-keyword");
     expect(html).toContain("md-token-property");
+    expect(html).not.toContain("References");
+    expect(html).not.toContain("Wrong destination");
+
+    const editor = renderToStaticMarkup(<LessonEditor body={body} onChange={() => {}} />);
+    expect(editor).toContain("Theory and worked examples support Markdown");
+    expect(editor).toContain("Lesson Markdown preview");
+    expect(editor).toContain("<strong>machine-readable</strong>");
+    expect(editor).toContain("<pre><code class=\"language-json\">");
+    expect(editor).toContain('value="https://example.test/wrong"');
+    expect(editor).not.toContain('href="https://example.test/wrong"');
   });
 
-  it("does not offer temporary Google grounding redirects as citations", () => {
+  it("does not render lesson reference links", () => {
     const body = editableLesson({ title: "Transactions", summary: "A database transaction keeps related changes together.", example: "Payment and stock changes succeed together.", curriculum: {
       objective: "Explain how a transaction keeps related database changes consistent.",
       difficulty: 2,
       prerequisites: [],
       references: [{ title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" }],
     } });
-    const html = renderToStaticMarkup(<LessonView body={body} links={[
-      { title: "Temporary Google source", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/expired" },
-      { title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" },
-    ]} />);
-    expect(html).toContain("PostgreSQL transactions");
+    const html = renderToStaticMarkup(<LessonView body={body} />);
+    expect(html).not.toContain("References");
+    expect(html).not.toContain("PostgreSQL transactions");
     expect(html).not.toContain("grounding-api-redirect");
-    expect(html).toContain("Request a correction before approving this lesson");
   });
 });

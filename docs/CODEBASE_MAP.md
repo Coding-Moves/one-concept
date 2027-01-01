@@ -123,14 +123,20 @@ render complete and incomplete legacy packages, give a direct route to a pending
 correction, record the reviewer's explicit full-package confirmation, and keep
 assignment as optional coordination. Diffs, history, comments and safe corrections
 remain available.
-`Team.tsx` manages owner-only membership; `Generation.tsx` requests bounded work.
+`Team.tsx` manages owner-only membership; `Generation.tsx` requests bounded work
+and refreshes AI correction statuses while visible, announcing completed drafts
+with a direct review route. `Review.tsx` also polls correction jobs and announces
+when a private draft is ready; neither path approves or publishes AI output.
 `LegacyEnrichment.tsx` previews eligible existing lessons and controls one
 subject batch at a time. `services/legacy_generation.py` builds a grounded
 complete-card candidate and `legacy_enrichment_worker.py` stages it privately
 through the scheduled Edge `legacy_enrichment` job; only a later human approval publishes.
 `MarkdownText.tsx` safely renders lesson writing, with `markdownCode.tsx` adding
 bounded Prism token highlighting to fenced code; `LessonEditor` shows a live
-preview. Identifiers and configuration fields remain plain text.
+preview for Markdown in theory and worked examples. The shared owner/reviewer
+lesson view and editor omit lesson reference links; manual corrections, AI
+correction requests, and human approval remain in `Review.tsx`. Identifiers and
+configuration fields remain plain text.
 `api.ts` and `useCommand.ts` preserve exact operation retries and stale-token
 failures. Migration 0037 adds audited review deadlines. Migration 0137 excludes
 revisions based on an older content version from actionable queues while retaining
@@ -262,7 +268,7 @@ inside a root stack, with a concept-detail modal above them.
 
 | Screen | Responsibility |
 | --- | --- |
-| `TodayScreen.tsx` | Daily lesson, learned action, streak, loading/exhausted/offline states, a server-confirmed topic-selection prompt when no topics are followed, and external video/reading searches for the full lesson. |
+| `TodayScreen.tsx` | Daily lesson, learned action, streak, loading/exhausted/offline states, and a server-confirmed topic-selection prompt when no topics are followed. |
 | `HistoryScreen.tsx` | Paginated learning history, search within loaded records, offline pages and navigation to concept details. |
 | `StatsScreen.tsx` | Learned-only overall/topic counts and separate compact review activity; no catalog denominators or completion bars. |
 | `AnalyticsScreen.tsx` | Profile-linked, server-confirmed concepts, reviews, activity, quizzes, topics, learning paths and achievements with empty/recovery states. |
@@ -273,7 +279,7 @@ inside a root stack, with a concept-detail modal above them.
 | `ProfileSharingScreen.tsx` / `ProfilePublishReviewSheet.tsx` / `PublicProfileLink.tsx` | Opt-in, independently selected sharing fields, a private review-before-publish step, explicit unpublish confirmation, native share/local QR, and uncached incoming public-profile view. |
 | `PersonalizationScreen.tsx` | Server topic catalog and follow controls through `useTopics`. |
 | `SavedScreen.tsx` | Recent/cached saved concepts, older metadata pagination, search/category filters, and detail navigation. |
-| `ConceptDetailScreen.tsx` | Cached full lesson first, then online refresh by slug; bundled catalog fallback. History and Saved open this detail, which offers external video/reading searches. |
+| `ConceptDetailScreen.tsx` | Cached full lesson first, then online refresh by slug; bundled catalog fallback. History and Saved open this detail without external lesson-resource search links. |
 | `AuthScreen.tsx` | Sign-in, sign-up, password recovery, and accessible show/hide password controls that reset on mode changes or submission. |
 | `AboutScreen.tsx` | Branding and app information. |
 
@@ -284,8 +290,6 @@ code tokenizer,
 like counts, streak/flame visuals, buttons, skeletons, the offline banner,
 `SearchField` and `CollectionConceptRow` for compact accessible Saved/History collections,
 `UnavailableState` (animated offline/retry UI), and the What's New card.
-`LessonResources` uses `services/lessonResources.ts` to construct external
-searches from public lesson title and topic only; the app does not vet results.
 `ScreenHeader` supplies the common eyebrow/title/supporting-copy hierarchy and
 `Surface` supplies the borderless elevated containers. `useReducedMotion` gates
 tap feedback, while `UnavailableState` uses a single short entrance motion and

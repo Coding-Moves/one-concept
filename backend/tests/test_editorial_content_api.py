@@ -512,6 +512,42 @@ async def test_validation_failure_payload_bounds_and_untrusted_text(
     ) == [{"url": "https://docs.python.org/3/", "title": "Python"}]
 
 
+async def test_temporary_google_grounding_redirect_cannot_be_approved(
+    api, session, draft
+):
+    rid = await rid_for(session, draft[1])
+    temporary_url = (
+        "https://vertexaisearch.cloud.google.com/grounding-api-redirect/temporary"
+    )
+    await session.execute(
+        text(
+            """update concept_revisions
+               set body=jsonb_set(body, '{curriculum,references,0,url}',
+                 cast(:url as jsonb)), status='pending_review'
+               where id=:id"""
+        ),
+        {"id": rid, "url": json.dumps(temporary_url)},
+    )
+    await session.commit()
+
+    state = await detail(api, rid)
+    assert not state["validation"]["valid"]
+    assert any(
+        error["field"] == "curriculum.references.0.url"
+        and "temporary Google grounding redirects" in error["message"]
+        for error in state["validation"]["errors"]
+    )
+    response, _ = await act(api, rid, "approve_and_publish", state["token"])
+    assert response.status_code == 409
+    assert await session.scalar(
+        text("select status from concept_revisions where id=:id"), {"id": rid}
+    ) == "pending_review"
+    assert await session.scalar(
+        text("select count(*) from editorial_publications where concept_id=:id"),
+        {"id": draft[1]},
+    ) == 0
+
+
 async def test_workflow_tables_are_private_and_append_only(api, session, draft):
     rid = await rid_for(session, draft[1])
     await act(api, rid, "comment")

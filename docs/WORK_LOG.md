@@ -7,6 +7,29 @@ claims as completed work.
 
 ## Current status
 
+### AI correction completion feedback — 2027-01-01
+
+- **Scope:** Make queued AI correction progress visible without manual refresh, and clearly announce when a private corrected draft is ready for human review. Preserve bounded retries, explicit failures, and the existing human approval/publication gate. This follow-up is on PR #583 at the user's request.
+- **Finding:** `changes_requested` already queues eligible corrections and the reviewer detail refreshes jobs every 15 seconds, but the AI Requests page is manual-refresh only and neither view announces the transition to `ready_for_review`.
+- **Implementation:** Both pages refresh while visible and immediately on tab return. A completed private draft is announced with a direct review link; it still requires normal submission and human approval. Updated the generation guide and codebase map.
+- **Boundary:** In-app status only. Do not alter production content/settings, worker configuration, or email delivery; AI output remains a private draft requiring human review.
+- **Validation:** Admin typecheck, 29 unit tests, 85 Playwright browser tests, the fixture-configured production build, and `git diff --check` passed. Focused correction-completion tests passed again after the final UI wording update.
+- **Hosted validation:** Checks on head `18fe6c0` passed backend lint/tests, mobile typecheck/tests, review website build/browser tests, Striff, and migration contract. Staging/production migration deployment and Supabase Preview skipped as expected.
+- **Handoff:** Implementation commit `fcc1d72` and documentation commit `18fe6c0` are on `codex/reject-temporary-grounding-refs` / [PR #583](https://github.com/Coding-Moves/one-concept/pull/583). Workspace status refreshes automatically while open and after returning to the tab; there is no email/push delivery, and no production setting or content was changed.
+
+### Stable citation approval gate — 2027-01-01
+
+- **Scope:** Reject temporary `vertexaisearch.cloud.google.com` grounding redirects from lesson references so invalid existing drafts cannot be submitted, approved, or published through the review API. Keep stable HTTP(S) source URLs and normal human-review behavior unchanged.
+- **Finding:** Production showed a temporary-citation warning while structural validation still allowed approval. The merged `develop` UI intentionally hides source links, so enforce the existing stable-citation policy in both the production Supabase Edge preview/action path and the Python reference service.
+- **Branch / base:** `codex/reject-temporary-grounding-refs`, branched from `origin/develop` at `d975045`.
+- **Implementation:** Edge and Python review validation reject the temporary Google redirect hostname with a correction-specific error. Existing affected revisions become invalid, keeping submit, approve, and publish blocked until their source record is corrected. Stable direct links remain valid.
+- **Validation:** The Supabase API handler suite passed (104 tests); curriculum and editorial API suites passed (35 tests, including the database-backed approval regression); Python `compileall` and `git diff --check` passed.
+- **Live-site boundary:** Owner/reviewer inspection was read-only; no production editorial actions or settings were changed. This follow-up targets `develop`; production behavior changes only after the separate release and deployment.
+- **PR inspection:** The read-only review of draft PR #231 found no significant issues; its VM-migration scope remains unrelated and stale.
+- **Second review:** PR #583 was clean against the current `develop` base. Strengthened the Edge regression to simulate the SQL `review_conflict` for `p_body_valid=false` and assert the API returns HTTP 409, rather than checking only the parameter passed to SQL.
+- **Final validation:** The updated Edge handler suite passed (104 tests). Hosted checks for code commit `1fd3f34` passed: backend lint/tests, mobile typecheck/tests, review-site build/browser tests, Striff, and migration contract. Staging/production migration deploy and Supabase Preview skipped as expected.
+- **Handoff:** Implementation commit `5e0b640` and review-test commit `1fd3f34` are on `codex/reject-temporary-grounding-refs`; the earlier log-only handoffs remain in PR history. The branch is based on current `origin/develop` at `d975045`. [PR #583](https://github.com/Coding-Moves/one-concept/pull/583) targets `develop`. No production content or settings changed; there is no migration or production deployment in this PR.
+
 ### Reviewer content links and mobile Resources removal — 2026-12-29
 
 - **Scope:** Remove lesson source links from the shared owner/reviewer workspace and remove the mobile Today/History/Saved external tutorial and reading block. Keep curriculum source metadata and the server approval contract, plus manual corrections, AI correction requests, human review, and approval/publishing. Prepare the mobile update as version `1.11.1` with a matching one-time What's New card; keep the production runtime at `1.11.0` because this is a JavaScript-only change.

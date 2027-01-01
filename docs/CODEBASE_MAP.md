@@ -123,7 +123,10 @@ render complete and incomplete legacy packages, give a direct route to a pending
 correction, record the reviewer's explicit full-package confirmation, and keep
 assignment as optional coordination. Diffs, history, comments and safe corrections
 remain available.
-`Team.tsx` manages owner-only membership; `Generation.tsx` requests bounded work.
+`Team.tsx` manages owner-only membership; `Generation.tsx` requests bounded work
+and refreshes AI correction statuses while visible, announcing completed drafts
+with a direct review route. `Review.tsx` also polls correction jobs and announces
+when a private draft is ready; neither path approves or publishes AI output.
 `LegacyEnrichment.tsx` previews eligible existing lessons and controls one
 subject batch at a time. `services/legacy_generation.py` builds a grounded
 complete-card candidate and `legacy_enrichment_worker.py` stages it privately

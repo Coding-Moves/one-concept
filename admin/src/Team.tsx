@@ -71,7 +71,14 @@ export function Team({ api, me }: { api: Api; me: Me }) {
       </section>
       <section className="card">
         <div className="heading-row">
-          <h2>Reviewer accounts</h2>
+          <h2>
+            Reviewer accounts{" "}
+            {data && (
+              <span className="count">
+                {data.items.filter((m) => m.status === "active").length} / 10 active
+              </span>
+            )}
+          </h2>
           <button
             onClick={() => {
               setCursor("");
@@ -222,14 +229,16 @@ function MemberRow({
           <option value="revoked">Revoked</option>
         </select>
       </Field>
-      <button disabled={busy} onClick={() => void save()}>
-        Save account access
-      </button>
-      {!self && (
-        <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-          Permanently remove reviewer
+      <div className="button-row">
+        <button disabled={busy} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save account access"}
         </button>
-      )}
+        {!self && (
+          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+            Permanently remove reviewer
+          </button>
+        )}
+      </div>
     </details>
   );
 }

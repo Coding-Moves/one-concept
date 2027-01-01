@@ -138,6 +138,10 @@ button.text-button:hover:not(:disabled) {
 .lesson-document {
   animation: fadeSlideIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+.lesson-row:hover:not(:disabled),
+.history-row:hover:not(:disabled) {
+  transform: translateX(2px);
+}
 a {
   color: var(--primary);
   text-underline-offset: 3px;

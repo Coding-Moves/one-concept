@@ -7,6 +7,15 @@ claims as completed work.
 
 ## Current status
 
+### Stable citation approval gate — 2027-01-01
+
+- **Scope:** Reject temporary `vertexaisearch.cloud.google.com` grounding redirects from lesson references so invalid existing drafts cannot be submitted, approved, or published through the review API. Keep stable HTTP(S) source URLs and normal human-review behavior unchanged.
+- **Finding:** Production showed a temporary-citation warning while structural validation still allowed approval. The merged `develop` UI intentionally hides source links, so enforce the existing stable-citation policy in both the production Supabase Edge preview/action path and the Python reference service.
+- **Branch / base:** `codex/reject-temporary-grounding-refs`, branched from `origin/develop` at `d975045`.
+- **Implementation:** Edge and Python review validation reject the temporary Google redirect hostname with a correction-specific error. Existing affected revisions become invalid, keeping submit, approve, and publish blocked until their source record is corrected. Stable direct links remain valid.
+- **Validation:** The Supabase API handler suite passed (104 tests); curriculum and editorial API suites passed (35 tests, including the database-backed approval regression); Python `compileall` and `git diff --check` passed.
+- **Live-site boundary:** Owner/reviewer inspection was read-only; no production editorial actions or settings were changed. This follow-up targets `develop`; production behavior changes only after the separate release and deployment.
+
 ### Reviewer content links and mobile Resources removal — 2026-12-29
 
 - **Scope:** Remove lesson source links from the shared owner/reviewer workspace and remove the mobile Today/History/Saved external tutorial and reading block. Keep curriculum source metadata and the server approval contract, plus manual corrections, AI correction requests, human review, and approval/publishing. Prepare the mobile update as version `1.11.1` with a matching one-time What's New card; keep the production runtime at `1.11.0` because this is a JavaScript-only change.

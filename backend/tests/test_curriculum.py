@@ -1,8 +1,10 @@
 import uuid
 
 import pytest
+from pydantic import ValidationError
 from app.services.curriculum import (
     PlannedLesson,
+    Reference,
     Subtopic,
     Subject,
     import_lessons,
@@ -28,6 +30,22 @@ def plan(slug, topic, **changes):
     }
     data.update(changes)
     return PlannedLesson.model_validate(data)
+
+
+def test_reference_rejects_temporary_google_grounding_redirects():
+    with pytest.raises(ValidationError, match="temporary Google grounding redirects"):
+        Reference.model_validate(
+            {
+                "title": "Temporary citation",
+                "url": "https://VERTEXAISEARCH.CLOUD.GOOGLE.COM./grounding-api-redirect/temporary",
+            }
+        )
+    assert (
+        Reference.model_validate(
+            {"title": "Python documentation", "url": "https://docs.python.org/3/"}
+        ).url.host
+        == "docs.python.org"
+    )
 
 
 async def add_foundations(session, topic_slug):

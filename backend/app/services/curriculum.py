@@ -42,6 +42,15 @@ class Reference(StrictModel):
     title: str = Field(min_length=3, max_length=200)
     url: HttpUrl
 
+    @field_validator("url")
+    @classmethod
+    def require_direct_source_url(cls, value: HttpUrl) -> HttpUrl:
+        if value.host.lower().rstrip(".") == "vertexaisearch.cloud.google.com":
+            raise ValueError(
+                "Replace temporary Google grounding redirects with a direct source URL"
+            )
+        return value
+
 
 class Curriculum(StrictModel):
     objective: str = Field(min_length=15, max_length=500)

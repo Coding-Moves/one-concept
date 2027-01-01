@@ -332,7 +332,15 @@ test('editorial revision detail keeps a private versioned diff and stale warning
   const calls = [];
   const handler = createHandler({ ...config, editorialEnabled: true }, async (url, init) => {
     calls.push({ url, init });
-    return url.endsWith('/auth/v1/user') ? Response.json({ id: userId }) : Response.json(raw);
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+    if (url.endsWith('/edge_api_editorial_revision_action')) {
+      const args = JSON.parse(init.body);
+      return args.p_body_valid
+        ? Response.json({ status: 'published' })
+        : Response.json({ error: 'review_conflict',
+          message: 'Approval requires a valid lesson body' });
+    }
+    return Response.json(raw);
   });
   const route = `/v1/editorial/revisions/${revisionId}`;
   const headers = { authorization: `Bearer ${token}` };
@@ -356,12 +364,16 @@ test('editorial revision detail keeps a private versioned diff and stale warning
     'example_quality', 'flashcard_quality', 'mcq_quality', 'references_checked',
   ].map(key => [key, true]));
   quality.sensitive_topic_handling = 'reviewed';
-  await handler(request(`${route}/actions`, { method: 'POST',
+  const approval = await handler(request(`${route}/actions`, { method: 'POST',
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ request_id: 'af7b4908-fd86-445f-b7d0-7191398e29f2',
       note: 'Replace the temporary citation before publication.',
       expected_token: temporaryView.token, action: 'approve_and_publish', quality }),
   }));
+  assert.equal(approval.status, 409);
+  assert.deepEqual(await approval.json(), {
+    detail: { code: 'review_conflict', message: 'Approval requires a valid lesson body' },
+  });
   const actionArgs = JSON.parse(calls.at(-1).init.body);
   assert.equal(actionArgs.p_action, 'approve_and_publish');
   assert.equal(actionArgs.p_body_valid, false);

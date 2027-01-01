@@ -17,6 +17,7 @@ import { allPages, Badge, Field, Notice, message } from "./ui";
 import { LessonEditor, LessonView, Value } from "./LessonView";
 import { MarkdownText } from "./MarkdownText";
 import { editableLesson } from "./lesson";
+import { visibleLessonDiff } from "./reviewDiff";
 import { useCommand } from "./useCommand";
 export function Review({
   api,
@@ -224,6 +225,7 @@ export function Review({
       </section>
     );
   const complete = reviewConfirmed;
+  const changedFields = visibleLessonDiff(detail.diff);
   const blocked =
     op.busy || !!op.pending || op.conflict || stale || editNeedsReview;
   const decisionBlocked = blocked || !!edit;
@@ -237,7 +239,7 @@ export function Review({
       ? "Submitted complete draft for human review."
       : action === "publish"
         ? "Published the previously approved revision."
-        : "Reviewed the lesson, practice answers, and cited references.";
+        : "Reviewed the lesson, theory, worked example, and practice answers.";
     void op.send({
       path: path + "/actions",
       method: "POST",
@@ -421,7 +423,6 @@ export function Review({
           {latestConcept.body ? (
             <LessonView
               body={latestConcept.body}
-              links={latestConcept.source_links}
             />
           ) : (
             <Value value={latestConcept.body} />
@@ -463,7 +464,7 @@ export function Review({
                         : "This older lesson is incomplete. Read what exists below, then prepare a correction before verification."}
                     </Notice>
                   )}
-                <LessonView body={detail.body} links={detail.source_links} />
+                <LessonView body={detail.body} />
                 </>
               ) : (
                 <>
@@ -481,11 +482,11 @@ export function Review({
                     : "Changes from the current lesson"}
                 </h2>
                 <p>
-                  Compare every changed field, including practice questions and
-                  references.
+                  Compare every changed lesson field, including theory,
+                  worked examples, and practice questions.
                 </p>
-                {detail.diff?.length ? (
-                  detail.diff.map((d) => (
+                {changedFields.length ? (
+                  changedFields.map((d) => (
                     <section key={d.field}>
                       <h3>{label(d.field)}</h3>
                       <div className="diff">
@@ -609,8 +610,9 @@ export function Review({
               </Notice>
             )}
             <p className="muted">
-              Automated checks do not verify facts. Read every section and check
-              the sources.
+              Automated checks do not verify facts. Read the theory, worked
+              example, and practice answers, and independently verify important
+              claims.
             </p>
             {detail.validation.valid && ((revision &&
               detail.status === "pending_review" &&
@@ -628,7 +630,7 @@ export function Review({
                     checked={reviewConfirmed}
                     onChange={(e) => setReviewConfirmed(e.target.checked)}
                   />
-                  I checked the facts, source links, flashcard, and all three questions.
+                  I checked the facts, theory, worked example, flashcard, and all three questions.
                 </label>
               </fieldset>
             )}

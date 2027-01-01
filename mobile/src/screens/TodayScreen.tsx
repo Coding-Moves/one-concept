@@ -6,7 +6,6 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConceptActions } from '../components/ConceptActions';
 import { ConceptCard } from '../components/ConceptCard';
-import { LessonResources } from '../components/LessonResources';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { SkeletonBlock, SkeletonConceptCard } from '../components/Skeleton';
 import { SubtopicCompletionCard } from '../components/SubtopicCompletionCard';
@@ -181,7 +180,6 @@ export function TodayScreen() {
               <>
                 <ConceptCard concept={concept} />
                 <ConceptActions concept={concept} />
-                <LessonResources concept={concept} />
                 {done && !review && progress.recentSubtopicCompletion ? (
                   <SubtopicCompletionCard completion={progress.recentSubtopicCompletion} />
                 ) : null}

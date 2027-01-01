@@ -22,7 +22,7 @@ test('staging and production can install beside each other and cannot receive ea
   assert.equal(production.name, 'One Concept');
   assert.equal(production.android.package, 'com.codingmoves.oneconcept');
   assert.equal(production.ios.bundleIdentifier, 'com.codingmoves.oneconcept');
-  assert.equal(production.version, '1.11.0');
+  assert.equal(production.version, '1.11.1');
   assert.equal(production.android.googleServicesFile, './google-services.json');
   assert.equal(production.runtimeVersion, '1.11.0');
   assert.equal(production.scheme, 'com.codingmoves.oneconcept');

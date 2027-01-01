@@ -41,6 +41,11 @@ const server = http.createServer((req, res) => {
   } catch { res.statusCode = 404; res.end(); }
 });
 
+async function expectNoLessonResources(page) {
+  await expect(page.getByText('Continue learning', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Find (video tutorials|more reading) about Feature Flags/ })).toHaveCount(0);
+}
+
 (async () => {
   await new Promise(resolve => server.listen(4781, '127.0.0.1', resolve));
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
@@ -52,8 +57,6 @@ const server = http.createServer((req, res) => {
         localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
         localStorage.setItem('one-concept/last-seen-version/v1', version);
         localStorage.setItem('one-concept/theme/v1', theme);
-        window.externalSearches = [];
-        window.open = url => { window.externalSearches.push(url); return null; };
       }, { session, version, theme });
       await context.route('**/api/**', async route => {
         const endpoint = new URL(route.request().url()).pathname.replace('/api', '');
@@ -71,44 +74,19 @@ const server = http.createServer((req, res) => {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto('http://127.0.0.1:4781');
-      const video = page.getByRole('link', { name: 'Find video tutorials about Feature Flags' });
-      const reading = page.getByRole('link', { name: 'Find more reading about Feature Flags' });
-      await expect(video).toBeVisible();
-      await expect(reading).toBeVisible();
-      if (process.env.LESSON_RESOURCES_SCREENSHOT_DIR) {
-        fs.mkdirSync(process.env.LESSON_RESOURCES_SCREENSHOT_DIR, { recursive: true });
-        await video.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: path.join(process.env.LESSON_RESOURCES_SCREENSHOT_DIR, `today-${theme}.png`) });
-      }
-      await video.click();
-      await reading.click();
-      let urls = await page.evaluate(() => window.externalSearches);
-      assert.equal(urls.length, 2);
-      assert.equal(new URL(urls[0]).searchParams.get('search_query'), 'Feature Flags in Software Engineering');
-      assert.equal(new URL(urls[1]).searchParams.get('q'), 'Feature Flags in Software Engineering');
+      await expectNoLessonResources(page);
 
       await page.getByRole('tab', { name: 'History' }).click();
       await page.getByRole('button', { name: 'Open Feature Flags' }).click();
-      await expect(video.last()).toBeVisible();
-      await expect(reading.last()).toBeVisible();
-      await video.last().click();
-      urls = await page.evaluate(() => window.externalSearches);
-      assert.equal(new URL(urls.at(-1)).searchParams.get('search_query'), 'Feature Flags in Software Engineering');
+      await expectNoLessonResources(page);
       await page.getByRole('button', { name: 'Close', exact: true }).click();
+
       await page.getByRole('tab', { name: 'Profile' }).click();
       await page.getByText('Saved concepts', { exact: true }).click();
       await page.getByRole('button', { name: 'Open Feature Flags' }).click();
-      await expect(video.last()).toBeVisible();
-      await expect(reading.last()).toBeVisible();
-      await reading.last().click();
-      urls = await page.evaluate(() => window.externalSearches);
-      assert.equal(new URL(urls.at(-1)).searchParams.get('q'), 'Feature Flags in Software Engineering');
-      await page.evaluate(() => { window.open = () => { throw Error('No browser'); }; });
-      await reading.last().click();
-      await expect(page.getByText('Couldn’t open that search. Check your browser and connection, then try again.')).toBeVisible();
-      urls = await page.evaluate(() => window.externalSearches);
-      assert.equal(urls.length, 4, 'failed external open must not navigate elsewhere');
+      await expectNoLessonResources(page);
       assert.deepEqual(errors, []);
+      console.log(`${theme}: Today, History and Saved lesson views have no external resource links`);
       await context.close();
     }
   } finally { await browser.close(); server.close(); }

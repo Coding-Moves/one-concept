@@ -261,7 +261,9 @@ export function Review({
       ? "Submitted complete draft for human review."
       : action === "publish"
         ? "Published the previously approved revision."
-        : "Reviewed the lesson, theory, worked example, and practice answers.";
+        : action === "assign"
+          ? "Updated reviewer assignment."
+          : "Reviewed the lesson, theory, worked example, and practice answers.";
     void op.send({
       path: path + "/actions",
       method: "POST",
@@ -700,9 +702,11 @@ export function Review({
                       })
                     }
                   >
-                    {can("publish")
-                      ? "Approve and publish"
-                      : "Approve revision"}
+                    {op.busy
+                      ? "Saving…"
+                      : can("publish")
+                        ? "Approve and publish"
+                        : "Approve revision"}
                   </button>
                 )}
               {revision && detail.status === "approved" && can("publish") && (
@@ -713,7 +717,7 @@ export function Review({
                   }
                   onClick={() => act("publish")}
                 >
-                  Publish approved revision
+                  {op.busy ? "Publishing…" : "Publish approved revision"}
                 </button>
               )}
               {revision && detail.status === "draft" && can("review") && (
@@ -722,7 +726,7 @@ export function Review({
                   disabled={decisionBlocked || !detail.validation.valid}
                   onClick={() => act("submit")}
                 >
-                  Submit for review
+                  {op.busy ? "Submitting…" : "Submit for review"}
                 </button>
               )}
               {revision && detail.status === "pending_review" && can("review") && (
@@ -772,7 +776,7 @@ export function Review({
                     }
                     onClick={() => act("attest", { quality })}
                   >
-                    Verify existing lesson
+                    {op.busy ? "Verifying…" : "Verify existing lesson"}
                   </button>
                 )}
               {revision &&
@@ -837,7 +841,7 @@ export function Review({
                   />
                 </Field>
                 <button
-                  disabled={decisionBlocked || !noted}
+                  disabled={decisionBlocked}
                   onClick={() =>
                     act("assign", {
                       assignee_id: assignee || null,
@@ -845,7 +849,7 @@ export function Review({
                     })
                   }
                 >
-                  Save assignment
+                  {op.busy ? "Saving…" : "Save assignment"}
                 </button>
                 <p className="muted">
                   A deadline never approves or publishes a lesson automatically.

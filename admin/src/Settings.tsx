@@ -124,19 +124,21 @@ export function Settings({
 
 function Timezone({ api, me, reloadMe }: { api: Api; me: Me; reloadMe: () => Promise<void> }) {
   const [zone, setZone] = useState(me.member.notification_timezone || "UTC");
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState(false);
   async function save(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError("");
+    e.preventDefault(); setBusy(true); setError(""); setSaved(false);
     try {
       await api.request("/me/notification-timezone", "PATCH", { expected_version: me.member.version, timezone: zone });
+      setSaved(true);
       await reloadMe();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
   return <section className="card"><h2>Email deadline timezone</h2><p>Email deadlines use this timezone. Previously queued emails keep their original times.</p>
+    {saved && <Notice>Timezone saved.</Notice>}
     {error && <Notice error>{error}</Notice>}
-    <form onSubmit={save}><Field title="IANA timezone"><input value={zone} maxLength={80} required placeholder="Asia/Karachi" onChange={e => setZone(e.target.value)} /></Field>
-      <button type="button" onClick={() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone)}>Use device timezone</button>
-      <button disabled={busy}>Save timezone</button>
+    <form onSubmit={save}><Field title="IANA timezone"><input value={zone} maxLength={80} required placeholder="Asia/Karachi" onChange={e => { setZone(e.target.value); setSaved(false); }} /></Field>
+      <button type="button" onClick={() => { setZone(Intl.DateTimeFormat().resolvedOptions().timeZone); setSaved(false); }}>Use device timezone</button>
+      <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save timezone"}</button>
     </form>
   </section>;
 }

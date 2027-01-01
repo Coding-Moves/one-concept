@@ -184,9 +184,9 @@ function Account({ auth, initial }: { auth: SupabaseClient; initial: Initial }) 
         <img src="/one-concept-icon.png" width="56" height="56" alt="One Concept icon" />
         <span>One Concept<small>by Coding Moves</small></span>
       </a>
-      <h1>One account for learning on your phone and the web.</h1>
-      <p>Sign in here with the same email and password you use in the One Concept app. Review workspace access is granted separately by the owner.</p>
-      <a href="/" className="account-secondary-link">Invited reviewer? Open the review workspace</a>
+      <h1>One account for learning in the app.</h1>
+      <p>Sign in, create an account, or reset your password here on the web or directly inside the One Concept app. You can't get learning here — lessons are only in the mobile app.</p>
+      <a href="/" className="account-secondary-link">Invited reviewer? Open the review workspace →</a>
     </section>
     <section className="account-panel" aria-label="Account access">
       {error && <p className="account-error" role="alert">{error}</p>}
@@ -195,8 +195,15 @@ function Account({ auth, initial }: { auth: SupabaseClient; initial: Initial }) 
         <h2>You're signed in</h2>
         <p>Your One Concept account is ready on this device.</p>
         <p className="account-email">{user.email}</p>
-        <p>Open the One Concept app to continue learning. Your account is the same on both platforms.</p>
-        <button type="button" disabled={busy} onClick={() => void signOut()}>Sign out of this browser</button>
+        <div className="account-app-handoff">
+          <strong>Continue learning on the app</strong>
+          <p>You can't get learning here on the web. Install the One Concept mobile app and sign in with this same email to start your lessons.</p>
+          <div className="account-app-actions">
+            <a className="account-install-btn" href="https://codingmoves.com/products/" target="_blank" rel="noopener noreferrer">Install One Concept app</a>
+            <a className="account-secondary-link" href="https://github.com/Coding-Moves/one-concept/releases/latest" target="_blank" rel="noopener noreferrer">Latest Android release</a>
+          </div>
+        </div>
+        <button type="button" className="account-signout-btn" disabled={busy} onClick={() => void signOut()}>Sign out of this browser</button>
       </> : mode === "check-email" ? <>
         <h2>Check your email</h2>
         <p>Open the newest {emailKind === "signup" ? "confirmation" : "reset"} link on this device or another device. The link expires; request another if needed.</p>

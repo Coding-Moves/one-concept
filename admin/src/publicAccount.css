@@ -16,14 +16,27 @@ button, input { font: inherit; }
 .account-panel label { display: grid; gap: .35rem; font-weight: 600; }
 .account-panel input, .account-panel select { width: 100%; padding: .75rem; border: 1px solid #b7bed0; border-radius: 10px; color: #171923; background: #fff; }
 .account-panel input:focus-visible, .account-panel select:focus-visible, .account-panel button:focus-visible, .account-panel a:focus-visible { outline: 3px solid #8da5ff; outline-offset: 2px; }
-.account-panel button { cursor: pointer; min-height: 44px; border: 0; border-radius: 10px; padding: .7rem 1rem; background: #4f46e5; color: #fff; font-weight: 700; }
+.account-panel button { cursor: pointer; min-height: 44px; border: 0; border-radius: 10px; padding: .7rem 1rem; background: #4f46e5; color: #fff; font-weight: 700; transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease; }
+.account-panel button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(79, 70, 229, 0.22); }
+.account-panel button:active:not(:disabled) { transform: translateY(0) scale(0.985); box-shadow: none; }
 .account-panel button:disabled { opacity: .6; cursor: default; }
-.account-panel button.account-text-button, .account-switch button { background: transparent; color: #3f3db0; padding: .35rem; min-height: 38px; }
+.account-panel button.account-text-button, .account-switch button { background: transparent; color: #3f3db0; padding: .35rem; min-height: 38px; box-shadow: none; }
+.account-panel button.account-text-button:hover:not(:disabled), .account-switch button:hover:not(:disabled) { box-shadow: none; transform: none; text-decoration: underline; }
 .account-switch { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.account-app-handoff { margin: 1.1rem 0 1.25rem; padding: 1rem 1.1rem; border-radius: 14px; background: #f4f5fb; border: 1px solid #e4e6f0; }
+.account-app-handoff strong { display: block; margin-bottom: .35rem; color: #171923; }
+.account-app-handoff p { margin: 0 0 .9rem; font-size: .94rem; }
+.account-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.account-install-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: .6rem 1rem; border-radius: 10px; background: #4f46e5; color: #fff; font-weight: 700; text-decoration: none; transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.account-install-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24); }
+.account-app-actions .account-secondary-link { margin-top: 0; font-weight: 600; font-size: .92rem; }
+.account-signout-btn { width: 100%; background: transparent !important; color: #3f3db0 !important; border: 1px solid #d5d9e8 !important; }
+.account-signout-btn:hover:not(:disabled) { background: #f4f5fb !important; box-shadow: none !important; }
 .account-error, .account-notice { padding: .8rem 1rem; border-radius: 10px; }
 .account-panel .account-error { color: #9b1830; background: #fff0f2; }
 .account-panel .account-notice { color: #116534; background: #e9f8ef; }
 .account-panel .account-email { overflow-wrap: anywhere; font-weight: 700; color: #171923; }
 .account-unavailable { max-width: 480px; margin: 15vh auto; padding: 2rem; }
 @media (max-width: 760px) { .account-layout { grid-template-columns: 1fr; align-items: start; gap: 2rem; } .account-intro h1 { margin-top: 1.5rem; } }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; color: #f2f3fa; background: #0c1019; } .account-brand { color: #f2f3fa; } .account-brand small, .account-intro p { color: #b1b7cb; } .account-panel { color: #f2f3fa; background: #171b2a; border-color: #30374a; } .account-panel p { color: #b1b7cb; } .account-panel input, .account-panel select { color: #f2f3fa; background: #0c1019; border-color: #596079; } .account-panel .account-email { color: #f2f3fa; } .account-panel button.account-text-button, .account-switch button, .account-secondary-link { color: #b9beff; } }
+@media (prefers-reduced-motion: reduce) { .account-panel button, .account-install-btn { transition: none !important; } }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; color: #f2f3fa; background: #0c1019; } .account-brand { color: #f2f3fa; } .account-brand small, .account-intro p { color: #b1b7cb; } .account-panel { color: #f2f3fa; background: #171b2a; border-color: #30374a; } .account-panel p { color: #b1b7cb; } .account-panel input, .account-panel select { color: #f2f3fa; background: #0c1019; border-color: #596079; } .account-panel .account-email { color: #f2f3fa; } .account-panel button.account-text-button, .account-switch button, .account-secondary-link { color: #b9beff; } .account-app-handoff { background: #101420; border-color: #30374a; } .account-app-handoff strong { color: #f2f3fa; } .account-signout-btn { color: #b9beff !important; border-color: #3a4258 !important; } .account-signout-btn:hover:not(:disabled) { background: #20263a !important; } }

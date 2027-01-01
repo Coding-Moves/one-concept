@@ -15,6 +15,8 @@ claims as completed work.
 - **Implementation:** Edge and Python review validation reject the temporary Google redirect hostname with a correction-specific error. Existing affected revisions become invalid, keeping submit, approve, and publish blocked until their source record is corrected. Stable direct links remain valid.
 - **Validation:** The Supabase API handler suite passed (104 tests); curriculum and editorial API suites passed (35 tests, including the database-backed approval regression); Python `compileall` and `git diff --check` passed.
 - **Live-site boundary:** Owner/reviewer inspection was read-only; no production editorial actions or settings were changed. This follow-up targets `develop`; production behavior changes only after the separate release and deployment.
+- **PR inspection:** The read-only review of draft PR #231 found no significant issues; its VM-migration scope remains unrelated and stale.
+- **Handoff:** Commit `5e0b640` is on `codex/reject-temporary-grounding-refs`; [PR #583](https://github.com/Coding-Moves/one-concept/pull/583) targets `develop`. Hosted backend, mobile, review-site, Striff, and migration-contract checks passed. Staging/production migration deployment and Supabase Preview were skipped as expected; this change adds no migration or production deployment.
 
 ### Reviewer content links and mobile Resources removal — 2026-12-29
 

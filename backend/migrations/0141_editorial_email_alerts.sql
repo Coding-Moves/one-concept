@@ -1,7 +1,7 @@
 -- Add due-date reminders, low-lesson topic alerts, and Resend-compatible batch checks.
 begin;
 
-create table public.editorial_low_supply_alerts (
+create table if not exists public.editorial_low_supply_alerts (
   topic_id uuid primary key references public.topics(id) on delete cascade,
   last_notified_at timestamptz not null default now(),
   last_available_count integer not null check(last_available_count >= 0)

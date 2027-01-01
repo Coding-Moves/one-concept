@@ -1,5 +1,23 @@
--- Remove lesson references from editorial eligibility and legacy draft storage.
+-- Remove lesson references from editorial eligibility, quality checks, and legacy draft storage.
 begin;
+
+create or replace function public.edge_api_editorial_quality_valid(p_quality jsonb)
+returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select jsonb_typeof(p_quality)='object'
+    and (select count(*) from jsonb_object_keys(p_quality - 'references_checked'))=8
+    and (not (p_quality ? 'references_checked') or jsonb_typeof(p_quality->'references_checked')='boolean')
+    and p_quality->'factual_accuracy'='true'::jsonb
+    and p_quality->'usefulness'='true'::jsonb
+    and p_quality->'clarity'='true'::jsonb
+    and p_quality->'topic_subtopic_accuracy'='true'::jsonb
+    and p_quality->'example_quality'='true'::jsonb
+    and p_quality->'flashcard_quality'='true'::jsonb
+    and p_quality->'mcq_quality'='true'::jsonb
+    and p_quality->>'sensitive_topic_handling' in ('not_applicable','reviewed')
+$$;
 
 create or replace function public.edge_api_editorial_legacy_eligibility(
   p_user_id uuid, p_session_id uuid, p_aal text,

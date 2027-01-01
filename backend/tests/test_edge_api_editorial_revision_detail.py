@@ -6,7 +6,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-from app.services import editorial_workflow
+from app.services import editorial_queries, editorial_workflow
 from tests import test_editorial_content_api as content
 
 
@@ -30,8 +30,8 @@ async def test_revision_detail_source_matches_token_and_denies_unapproved_access
     assert expected.status_code == 200, expected.text
     source = _json(await session.scalar(query, args))
     row = source["revision"]
-    assert row["body"] == expected.json()["body"]
-    assert source["source_body"] == expected.json()["source_body"]
+    assert editorial_queries.without_references(row["body"]) == expected.json()["body"]
+    assert editorial_queries.without_references(source["source_body"]) == expected.json()["source_body"]
     token_source = {key: row[key] for key in (
         "id", "concept_id", "base_version", "body", "status", "assigned_to", "review_due_at"
     )} | {key: source[key] for key in (

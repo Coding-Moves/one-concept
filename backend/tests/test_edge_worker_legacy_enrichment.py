@@ -1,4 +1,4 @@
-"""Owner-selected legacy batches stage only grounded private revisions."""
+"""Owner-selected legacy batches stage private reference-free revisions."""
 
 import json
 from uuid import uuid4
@@ -55,7 +55,7 @@ async def seed_batch(session, user):
       topic_id,name,requested_by,model,prompt_version,status,
       discovered_count,quota_limit,started_at)
       values(:tid,:name,:uid,'gemini-3.1-flash-lite',
-        'legacy-complete-card-v5-publication-bounds','running',1,2,now())
+        'legacy-complete-card-v6-reference-free','running',1,2,now())
       returning id"""),
       {"tid": topic, "name": f"legacy-worker-{suffix}", "uid": user})
     source = {"title": "Legacy test lesson",
@@ -76,7 +76,7 @@ CLAIM = text("select public.edge_worker_claim_legacy_enrichment(200,20,250)")
 
 
 @pytest.mark.asyncio
-async def test_legacy_worker_stages_complete_grounded_private_draft(session, user):
+async def test_legacy_worker_stages_complete_private_draft_without_references(session, user):
     _, entry, concept, subslug = await seed_batch(session, user)
     assert await session.scalar(text(
       "select public.edge_worker_claim_legacy_enrichment(0,20,250)")) is None
@@ -92,9 +92,7 @@ async def test_legacy_worker_stages_complete_grounded_private_draft(session, use
             "If payment fails, the item remains in stock.",
             "subtopic_slug": subslug,
             "curriculum": {"objective": "Explain atomicity with a concrete example",
-                           "difficulty": 2, "prerequisites": [],
-                           "references": [{"title": "PostgreSQL documentation",
-                             "url": "https://www.postgresql.org/docs/current/tutorial-transactions.html"}]},
+                           "difficulty": 2, "prerequisites": []},
             "learning_package": {"flashcard": {
               "front": "What does a transaction protect?",
               "back": "It keeps related changes together."},
@@ -102,7 +100,7 @@ async def test_legacy_worker_stages_complete_grounded_private_draft(session, use
                         "options": ["Payment", "Weather", "Traffic", "Nothing"],
                         "correct_index": 0} for i in range(3)]},
             "model": "gemini-3.1-flash-lite",
-            "prompt_version": "legacy-complete-card-v5-publication-bounds"}
+            "prompt_version": "legacy-complete-card-v6-reference-free"}
     finish = text("""select public.edge_worker_finish_legacy_enrichment(
       :id,:token,true,null,cast(:body as jsonb))""")
     args = {"id": entry, "token": claimed["claim_token"],
@@ -119,7 +117,7 @@ async def test_legacy_worker_stages_complete_grounded_private_draft(session, use
     assert row.status == "ready_for_review"
     assert row.batch_status == "completed"
     assert row.revision_status == "draft"
-    assert decoded(row.refs)[0]["url"].startswith("https://")
+    assert row.refs is None
     assert await session.scalar(text("""select status from public.concepts
       where id=:cid"""), {"cid": concept}) == "published"
     await session.commit()

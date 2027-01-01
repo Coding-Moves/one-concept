@@ -535,13 +535,18 @@ function editorialQuality(value: unknown): JsonObject | null {
   const quality = value as JsonObject;
   const checks = ['factual_accuracy', 'usefulness', 'clarity',
     'topic_subtopic_accuracy', 'example_quality', 'flashcard_quality',
-    'mcq_quality', 'references_checked'];
-  if (Object.keys(quality).length !== 9 || checks.some(key => quality[key] !== true)
+    'mcq_quality'];
+  const allowed = new Set([...checks, 'references_checked', 'sensitive_topic_handling']);
+  if (Object.keys(quality).some(key => !allowed.has(key))
+    || (quality.references_checked !== undefined &&
+      typeof quality.references_checked !== 'boolean')
+    || checks.some(key => quality[key] !== true)
     || typeof quality.sensitive_topic_handling !== 'string'
     || !['not_applicable', 'reviewed'].includes(quality.sensitive_topic_handling)) {
     throw new ClientBodyError(422, 'Complete the quality checklist before approval');
   }
-  return quality;
+  return Object.fromEntries(Object.entries(quality)
+    .filter(([key]) => key !== 'references_checked')) as JsonObject;
 }
 
 function conceptActionInput(body: JsonObject): {

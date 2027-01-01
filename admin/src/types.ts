@@ -70,7 +70,6 @@ export interface Lesson {
     objective: string;
     difficulty: number;
     prerequisites: string[];
-    references: { title: string; url: string }[];
   };
   learning_package: {
     flashcard: { front: string; back: string };
@@ -98,7 +97,7 @@ export interface Detail {
   provenance?: { registered_name: string; reviewed_at: string } | null;
   diff?: { field: string; before: unknown; after: unknown }[];
   validation: { valid: boolean; errors: { field: string; message: string }[] };
-  source_links: { title: string; url: string }[];
+
 }
 export interface Event {
   id: string;
@@ -145,7 +144,6 @@ export const checklist = {
   example_quality: "Worked example is correct",
   flashcard_quality: "Flashcard tests useful recall",
   mcq_quality: "All 3 questions and answers checked",
-  references_checked: "References opened and checked",
 };
 export type CheckKey = keyof typeof checklist;
 export const label = (s: string) =>

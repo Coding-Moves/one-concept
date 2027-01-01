@@ -170,6 +170,15 @@ BOOTSTRAP_PROBES: dict[str, str] = {
         "pg_get_functiondef(to_regprocedure('public.edge_api_editorial_owner_events(uuid,uuid,text,date,date,text,text,text,uuid,timestamp with time zone,text,integer)')),"
         " '')) > 0"
     ),
+    "0140_reference_free_editorial_content.sql": (
+        "position('legacy-complete-card-v6-reference-free' in coalesce("
+        "pg_get_functiondef(to_regprocedure('public.edge_api_editorial_create_legacy_batch(uuid,uuid,text,uuid,uuid,text,text,integer,text,boolean,text)')),"
+        " '')) > 0"
+    ),
+    "0141_editorial_email_alerts.sql": (
+        "to_regclass('public.editorial_low_supply_alerts') is not null"
+        " and to_regprocedure('public.edge_worker_prepare_low_supply_email(boolean,text[],text,integer)') is not null"
+    ),
 }
 
 

@@ -637,10 +637,6 @@ main {
 .lesson-markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .lesson-markdown th, .lesson-markdown td { border: 1px solid var(--line); padding: 6px 10px; }
 .lesson-markdown-inline { display: inline; }
-.source-metadata { margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; }
-.source-metadata summary { cursor: pointer; padding: 12px; font-weight: 650; }
-.source-metadata[open] summary { border-bottom: 1px solid var(--line); }
-.source-metadata-content { padding: 0 12px 12px; }
 .editor-preview { margin-top: 24px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
 .example {
   padding: 20px !important;
@@ -832,6 +828,34 @@ dd {
   display: block;
   width: 100%;
   margin: 20px 0;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-panel form > button.google-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+.auth-panel form > button.google-button:hover:not(:disabled) {
+  background: var(--surface-alt, var(--bg));
 }
 .qr {
   width: 200px;

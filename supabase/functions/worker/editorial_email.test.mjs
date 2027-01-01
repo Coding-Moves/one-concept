@@ -19,6 +19,7 @@ function harness({ valid = true, mail = async url => url.includes('oauth2.google
   const rpc = async (name) => {
     events.push(name);
     if (name === 'edge_worker_prepare_email') return 1;
+    if (name === 'edge_worker_prepare_low_supply_email') return 0;
     if (name === 'edge_worker_claim_email') return claims++ === 0 ? batch : null;
     throw new Error(`unexpected RPC ${name}`);
   };

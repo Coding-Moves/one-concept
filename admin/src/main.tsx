@@ -9,8 +9,10 @@ import "./style.css";
 const root = createRoot(document.getElementById("root")!);
 // Consume credentials before rendering anything or loading third-party content.
 const fragment = new URLSearchParams(location.hash.slice(1));
-const code = new URLSearchParams(location.search).get("code");
-const ownerDemo = new URLSearchParams(location.search).get("demo") === "owner";
+const search = new URLSearchParams(location.search);
+const code = search.get("code");
+const oauthLogin = search.get("oauth") === "google";
+const ownerDemo = search.get("demo") === "owner";
 const callback = location.pathname === "/auth/callback";
 const hasTokens = fragment.has("access_token") && fragment.has("refresh_token");
 const hasAuthFragment = fragment.has("access_token") || fragment.has("refresh_token") || fragment.has("error");
@@ -58,14 +60,19 @@ async function start() {
     } else if (code) {
       const { data, error } = await auth.auth.exchangeCodeForSession(code);
       if (error)
-        initialError =
-          "This email link could not be verified. Open it in the browser that requested it, or request a new one.";
+        initialError = oauthLogin
+          ? "Google sign-in could not be verified. Please try again."
+          : "This email link could not be verified. Open it in the browser that requested it, or request a new one.";
       else if (data.session) {
-        passwordSetup = "setup";
-        rememberPendingSetup(data.session.user.id, passwordSetup);
+        if (oauthLogin) {
+          history.replaceState(null, "", "/");
+        } else {
+          passwordSetup = "setup";
+          rememberPendingSetup(data.session.user.id, passwordSetup);
+        }
       }
       else
-        initialError = "This email link did not open an account session. Request a new one.";
+        initialError = "This sign-in did not open an account session. Try again.";
     } else if (hasAuthFragment)
       initialError = "This sign-in link has expired or could not be verified.";
     else if (callback)

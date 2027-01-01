@@ -158,8 +158,9 @@ a test account, and verify next-day selection. Today's activity stays fixed.
 3. Give every concept a stable unique slug, its parent `topic_slug`, an active
    `subtopic_slug`, one learning objective, difficulty
    **1 foundations / 2 intermediate / 3 advanced applications**, prerequisite
-   slugs where useful, and relevant source references. Separate distinct ideas;
-   a renamed duplicate is not library growth.
+   slugs where useful, and optional maintainer-only source notes. These notes
+   can guide drafting but are not part of the lesson or reviewer checklist.
+   Separate distinct ideas; a renamed duplicate is not library growth.
 4. Import with `python -m app.workers.content import-curriculum FILE.json`.
    Exact re-import is safe. Unknown subjects/prerequisites, cycles, duplicate
    slugs and exact title/objective matches are rejected. Similar title warnings
@@ -167,9 +168,9 @@ a test account, and verify next-day selection. Today's activity stays fixed.
    proof. Check objectives and source material for conceptual duplication too.
 5. Allow the background worker to draft within the shared quota. Daily HTTP
    requests never wait for this work. Use `drafts` and `show` to inspect results.
-6. Verify factual correctness, scope, example usefulness, reading length,
-   prerequisite availability and references. Import warnings are not approval.
-   A reference URL is not evidence that the generated text actually follows it.
+6. Verify factual correctness, scope, example usefulness, reading length and
+   prerequisite availability. Import warnings are not approval. Maintainer
+   source notes are not shown to reviewers and do not prove generated claims.
 7. If a draft needs changes, save its lesson body as JSON and run
    `python -m app.workers.content stage SLUG BODY.json`. The body contains
    `title`, `summary`, `example`, `subtopic_slug`, `curriculum`, optional `model` and
@@ -256,15 +257,14 @@ flashcard and exactly three multiple-choice questions. Each question has four
 distinct answers and one explicit correct index. The automated gate catches
 missing or malformed package fields, repeated flashcards/questions/options,
 invalid answer indexes, invalid Topic → Subtopic references, incomplete
-curriculum data, exact duplicates, and unsupported publication states. It does
-not certify facts, usefulness, or the plausibility of distractors.
+curriculum data, exact duplicates, and unsupported publication states. It does not certify facts, usefulness, or the plausibility of distractors.
 
 Before approval, a named human reviewer must inspect the exact revision and
 submit a JSON checklist. All checks must be `true`; `sensitive_topic_handling`
 must be explicitly `not_applicable` or `reviewed`. This immutable checklist and
 the substantive review note are stored only in the backend-only revision audit
-record. A reviewer must check factual accuracy against the listed references,
-usefulness, plain-language clarity, Topic → Subtopic fit, example relevance,
+record. A reviewer must check factual accuracy, usefulness, plain-language
+clarity, Topic → Subtopic fit, example relevance,
 flashcard recall value, all three MCQs, and sensitive-topic handling. Health,
 finance, legal, safety, or other consequential content requires the `reviewed`
 value and appropriate source scrutiny.
@@ -278,7 +278,6 @@ value and appropriate source scrutiny.
   "example_quality": true,
   "flashcard_quality": true,
   "mcq_quality": true,
-  "references_checked": true,
   "sensitive_topic_handling": "not_applicable"
 }
 ```

@@ -105,11 +105,12 @@ in-app update, not an email or push notification; AI output is never submitted,
 approved or published automatically.
 
 AI revisions rewrite the summary, example, flashcard and MCQs. The curated title,
-subtopic, objective, references and prerequisite plan stay fixed. Use the existing
-manual staging endpoint for those changes or if AI is unavailable. No provider
-result can edit the source revision. All original comments and decisions remain
-available through revision history/timeline; job identifiers connect the exact
-source, feedback, request and result.
+subtopic, objective and prerequisite plan stay fixed. Optional maintainer source
+notes may guide drafting but are not lesson fields and are not shown in review.
+Use the existing manual staging endpoint for curated changes or if AI is
+unavailable. No provider result can edit the source revision. All original
+comments and decisions remain available through revision history/timeline; job
+identifiers connect the exact source, feedback, request and result.
 
 Authorization is checked again at claim and completion against current membership,
 capabilities, approved name, confirmed account and ban status. An accepted job is

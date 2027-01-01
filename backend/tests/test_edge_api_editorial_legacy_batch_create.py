@@ -24,11 +24,26 @@ async def test_legacy_batch_create_discovers_once_and_replays_fastapi(api, sessi
     topic, subtopic = (await session.execute(text("""select topic_id,subtopic_id
       from public.concepts where id=:id"""), {"id": draft[1]})).one()
     concept = uuid.uuid4()
+    curriculum = {"objective": "Explain a complete legacy lesson objective.",
+                  "difficulty": 2, "prerequisites": [],
+                  "references": [{"title": "Old source note",
+                                  "url": "https://example.test/guide"}]}
+    flashcard = {"front": "What is the key idea in this lesson?",
+                 "back": "The key idea explains the lesson clearly."}
+    mcqs = [{"question": f"Which answer captures idea {index}?",
+             "options": ["The key idea", "A distraction", "A contradiction", "A random fact"],
+             "correct_index": 0} for index in range(3)]
     await session.execute(text("""insert into public.concepts
-      (id,topic_id,subtopic_id,slug,title,summary,status)
-      values(:id,:topic,:subtopic,:slug,'Legacy Lesson','Legacy summary','published')"""),
+      (id,topic_id,subtopic_id,slug,title,summary,example,status,content_version,
+       curriculum,flashcard,mcqs)
+      values(:id,:topic,:subtopic,:slug,'Legacy Lesson',
+        'A complete summary of the legacy lesson and its key idea.',
+        'A concrete example explains how the idea works in practice.',
+        'published',1,cast(:curriculum as jsonb),cast(:flashcard as jsonb),
+        cast(:mcqs as jsonb))"""),
       {"id": concept, "topic": topic, "subtopic": subtopic,
-       "slug": f"legacy-create-{concept}"})
+       "slug": f"legacy-create-{concept}", "curriculum": json.dumps(curriculum),
+       "flashcard": json.dumps(flashcard), "mcqs": json.dumps(mcqs)})
     await session.commit()
     command = {"request_id": str(uuid.uuid4()),
                "note": "Create the complete legacy batch.",
@@ -49,7 +64,7 @@ async def test_legacy_batch_create_discovers_once_and_replays_fastapi(api, sessi
     assert _json(await session.scalar(sql, {**args, "quota": 0}))[
         "error"] == "invalid"
     result = _json(await session.scalar(sql, args))
-    assert result["status"] == "queued"
+    assert result.get("status") == "queued", result
     assert result["discovered_count"] == 1
     assert result["counts"] == {"queued": 1}
     await session.commit()

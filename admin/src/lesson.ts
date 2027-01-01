@@ -28,10 +28,6 @@ export function editableLesson(raw: unknown): Lesson {
       prerequisites: list(c.prerequisites).filter(
         (v): v is string => typeof v === "string",
       ),
-      references: list(c.references).map((v) => {
-        const r = object(v);
-        return { title: text(r.title), url: text(r.url) };
-      }),
     },
     learning_package: {
       flashcard: { front: text(f.front), back: text(f.back) },

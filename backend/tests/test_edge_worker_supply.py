@@ -8,11 +8,14 @@ from sqlalchemy import text
 
 @pytest.mark.asyncio
 async def test_active_reader_target_advances_only_with_consumption(session, user):
-    topic = await session.scalar(text("""select topic_id from public.concepts
-      where status='published' group by topic_id having count(*)>=2
-      order by count(*),topic_id limit 1"""))
-    concepts = (await session.execute(text("""select id from public.concepts
-      where topic_id=:tid and status='published' order by id"""),
+    topic = await session.scalar(text("""select c.topic_id from public.concepts c
+      join public.topics t on t.id=c.topic_id and t.is_active
+      join public.subtopics s on s.id=c.subtopic_id and s.is_active
+      where c.status='published' group by c.topic_id having count(*)>=2
+      order by count(*),c.topic_id limit 1"""))
+    concepts = (await session.execute(text("""select c.id from public.concepts c
+      join public.subtopics s on s.id=c.subtopic_id and s.is_active
+      where c.topic_id=:tid and c.status='published' order by c.id"""),
       {"tid": topic})).scalars().all()
     assert len(concepts) >= 2
     await session.execute(text("""insert into public.user_topics(user_id,topic_id)

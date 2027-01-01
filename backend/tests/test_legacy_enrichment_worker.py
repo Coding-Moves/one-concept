@@ -48,15 +48,11 @@ def grounded_candidate():
     ]}}
 
 
-def test_grounded_candidate_requires_real_safe_source():
+def test_legacy_candidate_does_not_add_grounding_references():
     source = {'title': 'A Practical Mechanism', 'subtopic_slug': 'foundations'}
-    body = build_body(source, generated_payload(), grounded_candidate(), 'gemini-3.1-flash-lite')
-    assert body.curriculum.references[0].url.host == 'docs.python.org'
+    body = build_body(source, generated_payload(), 'gemini-3.1-flash-lite')
+    assert 'references' not in body.curriculum.model_dump()
     assert len(body.learning_package.mcqs) == 3
-    with pytest.raises(LegacyValidationError, match='grounded'):
-        build_body(source, generated_payload(), {'groundingMetadata': {'groundingChunks': []}}, 'gemini-3.1-flash-lite')
-    with pytest.raises(LegacyValidationError, match='grounded'):
-        build_body(source, generated_payload(), {'groundingMetadata': None}, 'gemini-3.1-flash-lite')
 
 
 @pytest.mark.parametrize(('field', 'value', 'expected_code'), [
@@ -71,7 +67,7 @@ def test_malformed_lesson_text_is_retryable_not_a_worker_crash(field, value, exp
     payload = generated_payload() | {field: value}
     source = {'title': 'A Practical Mechanism', 'subtopic_slug': 'foundations'}
     with pytest.raises(LegacyRetryableError) as caught:
-        build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+        build_body(source, payload, 'gemini-3.1-flash-lite')
     assert caught.value.failure_code == expected_code
 
 
@@ -80,7 +76,7 @@ def test_complete_card_uses_validated_trimmed_text():
     payload['summary'] = '  ' + payload['summary'] + '  '
     payload['example'] = '  ' + payload['example'] + '  '
     source = {'title': 'A Practical Mechanism', 'subtopic_slug': 'foundations'}
-    body = build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+    body = build_body(source, payload, 'gemini-3.1-flash-lite')
     assert body.summary == payload['summary'].strip()
     assert body.example == payload['example'].strip()
 
@@ -88,14 +84,14 @@ def test_complete_card_uses_validated_trimmed_text():
 def test_legacy_example_uses_published_card_length_limit():
     source = {'title': 'A Practical Mechanism', 'subtopic_slug': 'foundations'}
     payload = generated_payload() | {'example': 'A' * 400}
-    body = build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+    body = build_body(source, payload, 'gemini-3.1-flash-lite')
     assert len(body.example) == 400
     with pytest.raises(GenerationError, match='example length'):
         validate(payload, source['title'])
 
     payload['example'] = 'A' * 501
     with pytest.raises(LegacyRetryableError) as caught:
-        build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+        build_body(source, payload, 'gemini-3.1-flash-lite')
     assert caught.value.failure_code == 'example_length'
 
 
@@ -103,14 +99,14 @@ def test_legacy_summary_uses_published_card_length_limit():
     source = {'title': 'A Practical Mechanism', 'subtopic_slug': 'foundations'}
     payload = generated_payload() | {'summary': 'A useful specific explanation. ' * 16}
     assert 420 < len(payload['summary']) <= 600
-    body = build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+    body = build_body(source, payload, 'gemini-3.1-flash-lite')
     assert body.summary == payload['summary'].strip()
     with pytest.raises(GenerationError, match='summary length'):
         validate(payload, source['title'])
 
     payload['summary'] = 'A' * 601
     with pytest.raises(LegacyRetryableError) as caught:
-        build_body(source, payload, grounded_candidate(), 'gemini-3.1-flash-lite')
+        build_body(source, payload, 'gemini-3.1-flash-lite')
     assert caught.value.failure_code == 'summary_length'
 
 
@@ -120,9 +116,8 @@ def test_gemini_response_skips_thought_parts_and_joins_text():
     body = {'candidates': [{**grounded_candidate(), 'finishReason': 'STOP',
         'content': {'parts': [{'thought': True, 'text': 'private reasoning'},
                               {'text': encoded[:60]}, {'text': encoded[60:]}]}}]}
-    payload, candidate = _candidate_payload(body)
+    payload = _candidate_payload(body)
     assert payload == generated_payload()
-    assert candidate['groundingMetadata'] == grounded_candidate()['groundingMetadata']
 
 
 @pytest.mark.parametrize(('response', 'error', 'code'), [
@@ -147,7 +142,7 @@ def test_gemini_response_failure_codes_are_safe(response, error, code):
     assert caught.value.failure_code == code
 
 
-async def test_legacy_generation_parses_complete_grounded_response(monkeypatch):
+async def test_legacy_generation_parses_complete_response_without_lesson_references(monkeypatch):
     calls = []
 
     class Client:
@@ -172,6 +167,7 @@ async def test_legacy_generation_parses_complete_grounded_response(monkeypatch):
         model='gemini-3.1-flash-lite',
     )
     assert len(result.learning_package.mcqs) == 3
+    assert 'references' not in result.curriculum.model_dump()
     assert result.prompt_version == legacy_generation.PROMPT_VERSION
     assert calls[0][1]['generationConfig']['maxOutputTokens'] == 4096
     assert 'responseMimeType' not in calls[0][1]['generationConfig']
@@ -247,7 +243,7 @@ async def test_batch_stages_private_complete_revision_without_changing_learner_c
     current, concept_id, slug = batch
     source = await session.scalar(text("""select body from concept_revisions
       where concept_id=:id limit 1"""), {'id': concept_id})
-    complete = build_body(source, generated_payload(), grounded_candidate(), 'gemini-3.1-flash-lite')
+    complete = build_body(source, generated_payload(), 'gemini-3.1-flash-lite')
     generator = AsyncMock(return_value=complete)
     monkeypatch.setattr(worker, 'generate_legacy_card', generator)
     before = (await session.execute(text("""select summary,content_version from concepts
@@ -260,7 +256,7 @@ async def test_batch_stages_private_complete_revision_without_changing_learner_c
     assert entry['result_revision_id']
     revision = await session.scalar(text('select body from concept_revisions where id=:id'),
                                     {'id': entry['result_revision_id']})
-    assert LessonBody.model_validate(revision).curriculum.references
+    assert 'references' not in LessonBody.model_validate(revision).curriculum.model_dump()
     after = (await session.execute(text("""select summary,content_version from concepts
       where id=:id"""), {'id': concept_id})).one()
     assert after == before
@@ -296,7 +292,7 @@ async def test_pausing_fences_a_claimed_result(api, session, batch):
         headers=api.headers(), json=action)
     assert replay.status_code == 200 and replay.json() == paused.json()
     source = claimed['source_body']
-    complete = build_body(source, generated_payload(), grounded_candidate(), 'gemini-3.1-flash-lite')
+    complete = build_body(source, generated_payload(), 'gemini-3.1-flash-lite')
     assert await worker.finish(session, api.settings, claimed, body=complete) == 'queued'
     assert await session.scalar(text("""select count(*) from concept_revisions
       where concept_id=:id and status='draft'"""), {'id': concept_id}) == 0
@@ -315,10 +311,7 @@ async def test_last_reserved_call_finishes_before_batch_quota_is_decided(api, se
     assert await session.scalar(text("""select status from editorial_legacy_batches
       where id=:id"""), {'id': current['id']}) == 'running'
 
-    complete = build_body(
-        claimed['source_body'], generated_payload(), grounded_candidate(),
-        'gemini-3.1-flash-lite',
-    )
+    complete = build_body(claimed['source_body'], generated_payload(), 'gemini-3.1-flash-lite')
     assert await worker.finish(session, api.settings, claimed, body=complete) == 'ready_for_review'
     assert await session.scalar(text("""select status from editorial_legacy_batches
       where id=:id"""), {'id': current['id']}) == 'completed'
@@ -358,7 +351,7 @@ async def test_provider_permission_error_blocks_without_retrying(api, session, b
 
 
 @pytest.mark.parametrize(('error', 'expected_status', 'expected_code'), [
-    (LegacyValidationError('no grounded source links', 'source_missing'), 'blocked', 'source_missing'),
+    (LegacyValidationError('invalid complete-card package', 'package_invalid'), 'blocked', 'package_invalid'),
     (LegacyRetryableError('response_truncated'), 'queued', 'response_truncated'),
 ])
 async def test_specific_failure_codes_preserve_review_gate(

@@ -61,8 +61,8 @@ actual HTTPS origin; local fixtures do not prove them.
    opening private editorial content.
 4. They filter **Review queue** by topic, subtopic, status, assigned reviewer,
    deadline or title. Counts cover all matching records, independently of pages.
-5. They open the complete explanation, example, curriculum, references,
-   flashcard, and all three questions with answers. **Changes** compares fields;
+5. They open the complete explanation, example, curriculum, flashcard, and all
+   three questions with answers. **Changes** compares fields;
    **History** shows earlier revisions, comments and decisions.
 6. They leave comments, request changes or reject. An authorized approver checks
    every quality criterion and records a substantive note. A person with both
@@ -112,8 +112,8 @@ Private lesson data and drafts are held in memory, not a persistent content cach
 Sign-out/account changes discard them and fence late responses. The Auth client
 stores its own session; the browser also keeps the theme and the account-bound,
 non-secret pending password-setup marker described below.
-Unsent review feedback prompts before navigation or sign-out. References allow
-only HTTP(S), open separately with no opener, and lesson text is rendered as text.
+Unsent review feedback prompts before navigation or sign-out. Lesson text is
+rendered as text; legacy stored reference URLs are not displayed or required.
 
 ## Hosting and manual activation
 
@@ -148,8 +148,9 @@ Cloudflare Pages origin (`https://review.oneconcept.codingmoves.com`) in
 `EDITORIAL_INVITE_REDIRECT_URL`, and use the origin for
 `EDITORIAL_EMAIL_DASHBOARD_URL`. Supabase Auth must allow the exact callback
 URLs. `npm run build` writes `dist/_headers` with CSP `connect-src` restricted
-to the two configured origins, flattens static HTML entry points, and writes
-Cloudflare Pages `dist/_redirects` with extensionless `200` rewrites so paths
+to the configured API/Auth origins plus Cloudflare Insights, and `script-src`
+allows only the app and Cloudflare Insights. It flattens static HTML entry
+points and writes Cloudflare Pages `dist/_redirects` with extensionless `200` rewrites so paths
 like `/account/callback`, `/privacy`, `/delete-account/`, `/about.html`,
 `/privacy.html`, and `/p/:token` serve `200` responses without `308` redirects.
 Preview deployments use isolated staging variables (`STAGING_VITE_*`) or

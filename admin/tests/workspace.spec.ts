@@ -690,9 +690,9 @@ test("lesson references stay hidden, HTML stays text, and edits block unrelated 
   const state = await fixture(context);
   state.body.summary =
     '<img src=x onerror="alert(1)"> A literal lesson example.';
-  state.body.curriculum.references = [
-    { title: "Unsafe example", url: "javascript:alert(1)" },
-  ];
+  Object.assign(state.body.curriculum, {
+    references: [{ title: "Unsafe example", url: "javascript:alert(1)" }],
+  });
   await login(page);
   await openLesson(page);
   await expect(
@@ -716,26 +716,18 @@ test("lesson references stay hidden, HTML stays text, and edits block unrelated 
     page.getByRole("button", { name: "Add comment", exact: true }),
   ).toBeEnabled();
 });
-test("manual correction can repair required source metadata without showing lesson links", async ({ page, context }) => {
+test("manual corrections can be staged without source metadata", async ({ page, context }) => {
   const state = await fixture(context);
-  state.body.curriculum.references = [];
   await login(page);
   await openLesson(page);
   const lesson = page.locator('.lesson-document');
   await expect(lesson.getByRole('heading', { name: 'References', exact: true })).toHaveCount(0);
   await expect(lesson.locator('a[href^="https:"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Prepare manual correction' }).click();
-  const sources = page.locator('details.source-metadata');
-  await expect(sources).toHaveAttribute('open', '');
-  await expect(sources.getByText('Add at least one source record before saving a correction.', { exact: false })).toBeVisible();
-  await sources.getByRole('button', { name: 'Add source record' }).click();
-  await page.getByLabel('Source record 1 title', { exact: true }).fill('PostgreSQL transaction documentation');
-  await page.getByLabel('Source record 1 URL', { exact: true }).fill('https://www.postgresql.org/docs/current/tutorial-transactions.html');
-  await expect(sources.locator('a')).toHaveCount(0);
+  await expect(page.getByLabel('Reference title')).toHaveCount(0);
+  await page.getByLabel('Theory', { exact: true }).fill('A corrected theory without reference metadata.');
   await page.getByRole('button', { name: 'Save as new draft' }).click();
-  expect(state.commands.at(-1).body.curriculum.references).toEqual([
-    { title: 'PostgreSQL transaction documentation', url: 'https://www.postgresql.org/docs/current/tutorial-transactions.html' },
-  ]);
+  expect(state.commands.at(-1).body).not.toHaveProperty('curriculum.references');
 });
 test("lesson Markdown previews and renders without loading embedded images or unsafe links", async ({ page, context }) => {
   const state = await fixture(context);

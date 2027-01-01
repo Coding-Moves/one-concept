@@ -106,8 +106,9 @@ It does not publish to readers. Drafts count toward capacity, so an approval
 backlog cannot cause unlimited generation. The shared catalog stores a lesson
 once, independently of the number of readers.
 
-The maintainer validates an objective, difficulty, prerequisites and references,
-then records a substantive review note. Publication checks the current base
+The maintainer validates an objective, difficulty and prerequisites; optional
+curated source notes guide drafting but are not lesson fields. A reviewer records
+a substantive review note. Publication checks the current base
 version and updates the existing concept atomically. Repeating the same approved
 revision returns its version without another publication. Competing corrections
 cannot silently overwrite each other. Existing text remains visible during

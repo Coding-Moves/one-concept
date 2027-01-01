@@ -7,6 +7,15 @@ claims as completed work.
 
 ## Current status
 
+### AI correction completion feedback — 2027-01-01
+
+- **Scope:** Make queued AI correction progress visible without manual refresh, and clearly announce when a private corrected draft is ready for human review. Preserve bounded retries, explicit failures, and the existing human approval/publication gate. This follow-up is on PR #583 at the user's request.
+- **Finding:** `changes_requested` already queues eligible corrections and the reviewer detail refreshes jobs every 15 seconds, but the AI Requests page is manual-refresh only and neither view announces the transition to `ready_for_review`.
+- **Implementation:** Both pages refresh while visible and immediately on tab return. A completed private draft is announced with a direct review link; it still requires normal submission and human approval. Updated the generation guide and codebase map.
+- **Boundary:** In-app status only. Do not alter production content/settings, worker configuration, or email delivery; AI output remains a private draft requiring human review.
+- **Validation:** Admin typecheck, 29 unit tests, 85 Playwright browser tests, the fixture-configured production build, and `git diff --check` passed. Focused correction-completion tests passed again after the final UI wording update.
+- **Handoff:** Implementation commit `fcc1d72` is on `codex/reject-temporary-grounding-refs` / [PR #583](https://github.com/Coding-Moves/one-concept/pull/583). Workspace status refreshes automatically while open and after returning to the tab; there is no email/push delivery, and no production setting or content was changed.
+
 ### Stable citation approval gate — 2027-01-01
 
 - **Scope:** Reject temporary `vertexaisearch.cloud.google.com` grounding redirects from lesson references so invalid existing drafts cannot be submitted, approved, or published through the review API. Keep stable HTTP(S) source URLs and normal human-review behavior unchanged.

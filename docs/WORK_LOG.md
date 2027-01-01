@@ -14,7 +14,8 @@ claims as completed work.
 - **Implementation:** Both pages refresh while visible and immediately on tab return. A completed private draft is announced with a direct review link; it still requires normal submission and human approval. Updated the generation guide and codebase map.
 - **Boundary:** In-app status only. Do not alter production content/settings, worker configuration, or email delivery; AI output remains a private draft requiring human review.
 - **Validation:** Admin typecheck, 29 unit tests, 85 Playwright browser tests, the fixture-configured production build, and `git diff --check` passed. Focused correction-completion tests passed again after the final UI wording update.
-- **Handoff:** Implementation commit `fcc1d72` is on `codex/reject-temporary-grounding-refs` / [PR #583](https://github.com/Coding-Moves/one-concept/pull/583). Workspace status refreshes automatically while open and after returning to the tab; there is no email/push delivery, and no production setting or content was changed.
+- **Hosted validation:** Checks on head `18fe6c0` passed backend lint/tests, mobile typecheck/tests, review website build/browser tests, Striff, and migration contract. Staging/production migration deployment and Supabase Preview skipped as expected.
+- **Handoff:** Implementation commit `fcc1d72` and documentation commit `18fe6c0` are on `codex/reject-temporary-grounding-refs` / [PR #583](https://github.com/Coding-Moves/one-concept/pull/583). Workspace status refreshes automatically while open and after returning to the tab; there is no email/push delivery, and no production setting or content was changed.
 
 ### Stable citation approval gate — 2027-01-01
 

@@ -199,8 +199,8 @@ function Account({ auth, initial }: { auth: SupabaseClient; initial: Initial }) 
           <strong>Continue learning on the app</strong>
           <p>You can't get learning here on the web. Install the One Concept mobile app and sign in with this same email to start your lessons.</p>
           <div className="account-app-actions">
-            <a className="account-install-btn" href="https://codingmoves.com/products/" target="_blank" rel="noopener noreferrer">Install One Concept app</a>
-            <a className="account-secondary-link" href="https://github.com/Coding-Moves/one-concept/releases/latest" target="_blank" rel="noopener noreferrer">Latest Android release</a>
+            {/* TODO(play-store): Switch this primary install link to the Google Play Store listing once Play Console verification is complete. */}
+            <a className="account-install-btn" href="https://github.com/Coding-Moves/one-concept/releases/latest" target="_blank" rel="noopener noreferrer">Install One Concept app</a>
           </div>
         </div>
         <button type="button" className="account-signout-btn" disabled={busy} onClick={() => void signOut()}>Sign out of this browser</button>

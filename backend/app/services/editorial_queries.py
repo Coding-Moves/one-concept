@@ -3,7 +3,6 @@
 import base64
 import json
 from datetime import datetime
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -125,7 +124,7 @@ async def taxonomy(db, cursor, limit):
 
 
 def package(row):
-    return {
+    return without_references({
         key: row[key]
         for key in (
             "title",
@@ -136,13 +135,13 @@ def package(row):
             "model",
             "prompt_version",
         )
-    } | {"learning_package": {"flashcard": row["flashcard"], "mcqs": row["mcqs"]}}
+    } | {"learning_package": {"flashcard": row["flashcard"], "mcqs": row["mcqs"]}})
 
 
 def package_snapshot(snapshot, subtopic_slug):
     if snapshot is None:
         return None
-    return {
+    return without_references({
         key: snapshot.get(key)
         for key in (
             "title",
@@ -158,6 +157,21 @@ def package_snapshot(snapshot, subtopic_slug):
             "flashcard": snapshot.get("flashcard"),
             "mcqs": snapshot.get("mcqs"),
         },
+    })
+
+
+def without_references(raw):
+    """Hide the retired lesson reference field while preserving stored history."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("curriculum"), dict):
+        return raw
+    curriculum = raw["curriculum"]
+    if "references" not in curriculum:
+        return raw
+    return {
+        **raw,
+        "curriculum": {
+            key: value for key, value in curriculum.items() if key != "references"
+        },
     }
 
 
@@ -171,10 +185,10 @@ def displayed_revision_body(raw, historical):
         and "flashcard" in raw
         and "mcqs" in raw
     ):
-        return {
+        raw = {
             key: value for key, value in raw.items() if key not in ("flashcard", "mcqs")
         } | {"learning_package": {"flashcard": raw["flashcard"], "mcqs": raw["mcqs"]}}
-    return raw
+    return without_references(raw)
 
 
 async def revision_base(db, row):
@@ -228,35 +242,6 @@ async def validation(db, raw, source):
         "human_review_required": True,
         "checklist_version": 1,
     }
-
-
-def source_links(raw):
-    # Legacy/imported JSON is untrusted even when the package is invalid.
-    curriculum = raw.get("curriculum") if isinstance(raw, dict) else None
-    refs = curriculum.get("references", []) if isinstance(curriculum, dict) else []
-    links = []
-    if not isinstance(refs, list):
-        return links
-    for ref in refs[:10]:
-        if not isinstance(ref, dict) or not isinstance(ref.get("url"), str):
-            continue
-        try:
-            url = urlsplit(ref["url"])
-            if (
-                url.scheme in ("http", "https")
-                and url.hostname
-                and not url.username
-                and not url.password
-            ):
-                links.append(
-                    {
-                        "title": str(ref.get("title", "Source"))[:200],
-                        "url": ref["url"][:2083],
-                    }
-                )
-        except ValueError:
-            continue
-    return links
 
 
 async def revision_detail(db, rid):
@@ -333,7 +318,6 @@ async def revision_detail(db, rid):
             if before is not None and before.get(key) != fields.get(key)
         ],
         "validation": result,
-        "source_links": source_links(body),
         "text_format": "markdown",
     }
 
@@ -357,7 +341,6 @@ async def concept_detail(db, cid):
         "unchanged_legacy": inventory == row["snapshot"],
         "provenance": dict(evidence) if evidence else None,
         "validation": await validation(db, body, row),
-        "source_links": source_links(body),
         "text_format": "markdown",
     }
 

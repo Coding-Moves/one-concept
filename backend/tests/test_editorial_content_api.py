@@ -16,7 +16,7 @@ from tests.test_content_quality import review
 editorial = test_editorial_authority.editorial
 api = test_editorial_api.api
 draft = test_publication.draft
-NOTE = "Checked the complete lesson package against the listed references."
+NOTE = "Checked the lesson's claims, examples, and learning package."
 ROOT = "/v1/editorial"
 
 
@@ -60,7 +60,9 @@ async def test_queue_detail_comments_assignment_and_atomic_publication(
         body["validation"]["valid"]
         and len(body["body"]["learning_package"]["mcqs"]) == 3
     )
-    assert body["text_format"] == "markdown" and body["source_links"]
+    assert body["text_format"] == "markdown"
+    assert "source_links" not in body
+    assert "references" not in body["body"]["curriculum"]
     assert (await act(api, rid, "comment"))[0].status_code == 200
     assert (await act(api, rid, "assign", assignee_id=str(api.owner.id)))[
         0
@@ -80,7 +82,8 @@ async def test_queue_detail_comments_assignment_and_atomic_publication(
     assert published["body"]["title"] == body["body"]["title"]
     assert published["source_body"] == body["source_body"]
     assert published["diff"] == body["diff"]
-    assert published["source_links"]
+    assert "source_links" not in published
+    assert "references" not in published["body"]["curriculum"]
     replay = await api.client.post(
         f"{ROOT}/revisions/{rid}/actions", headers=api.headers(), json=payload
     )
@@ -499,20 +502,16 @@ async def test_validation_failure_payload_bounds_and_untrusted_text(
     assert oversized.status_code == 413
     assert oversized.headers["cache-control"] == "no-store"
     assert oversized.headers["x-content-type-options"] == "nosniff"
-    assert editorial_queries.source_links(
-        {
-            "curriculum": {
-                "references": [
-                    {"url": "javascript:alert(1)"},
-                    {"url": "https://user:pass@example.com"},
-                    {"url": "https://docs.python.org/3/", "title": "Python"},
-                ]
-            }
-        }
-    ) == [{"url": "https://docs.python.org/3/", "title": "Python"}]
+    legacy = {"curriculum": {"objective": "A useful objective.", "references": [
+        {"url": "javascript:alert(1)"},
+        {"url": "https://user:pass@example.com"},
+    ]}}
+    assert editorial_queries.without_references(legacy) == {
+        "curriculum": {"objective": "A useful objective."}
+    }
 
 
-async def test_temporary_google_grounding_redirect_cannot_be_approved(
+async def test_legacy_temporary_grounding_redirect_is_ignored_and_not_published(
     api, session, draft
 ):
     rid = await rid_for(session, draft[1])
@@ -531,21 +530,21 @@ async def test_temporary_google_grounding_redirect_cannot_be_approved(
     await session.commit()
 
     state = await detail(api, rid)
-    assert not state["validation"]["valid"]
-    assert any(
-        error["field"] == "curriculum.references.0.url"
-        and "temporary Google grounding redirects" in error["message"]
-        for error in state["validation"]["errors"]
-    )
+    assert state["validation"]["valid"]
+    assert "references" not in state["body"]["curriculum"]
     response, _ = await act(api, rid, "approve_and_publish", state["token"])
-    assert response.status_code == 409
+    assert response.status_code == 200, response.text
     assert await session.scalar(
         text("select status from concept_revisions where id=:id"), {"id": rid}
-    ) == "pending_review"
+    ) == "published"
+    curriculum = await session.scalar(
+        text("select curriculum from concepts where id=:id"), {"id": draft[1]}
+    )
+    assert "references" not in curriculum
     assert await session.scalar(
         text("select count(*) from editorial_publications where concept_id=:id"),
         {"id": draft[1]},
-    ) == 0
+    ) == 1
 
 
 async def test_workflow_tables_are_private_and_append_only(api, session, draft):
@@ -888,7 +887,8 @@ async def test_malformed_drafts_remain_inspectable(api, session, draft, raw):
     )
     await session.commit()
     state = await detail(api, rid)
-    assert state["body"] == raw and not state["validation"]["valid"]
+    expected_body = editorial_queries.without_references(raw)
+    assert state["body"] == expected_body and not state["validation"]["valid"]
 
 
 async def test_read_models_do_not_take_write_locks(

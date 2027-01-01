@@ -63,8 +63,15 @@ class QualityReview(StrictModel):
     example_quality: bool
     flashcard_quality: bool
     mcq_quality: bool
-    references_checked: bool
     sensitive_topic_handling: Literal["not_applicable", "reviewed"]
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_retired_reference_check(cls, value):
+        if isinstance(value, dict) and "references_checked" in value:
+            return {key: item for key, item in value.items()
+                    if key != "references_checked"}
+        return value
 
     @model_validator(mode="after")
     def every_required_human_check_is_complete(self):

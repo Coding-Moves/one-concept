@@ -86,3 +86,58 @@ test('staging email identifies itself and has no live review button', async () =
   assert.match(html, /by <a href="https:\/\/codingmoves.com\/products\/"/);
   assert.equal(html.includes('Open assigned lesson'), false);
 });
+
+test('Resend delivery sends Coding Moves branded HTML for assignments and low-supply alerts', async () => {
+  const resendConfig = {
+    ...config,
+    clientId: '',
+    clientSecret: '',
+    refreshToken: '',
+    resendApiKey: 're_test_key_123',
+  };
+  assert.equal(mailSetupStatus(resendConfig), 'ready');
+  const calls = [];
+  const result = await sendEditorialMail(async (url, options) => {
+    calls.push({ url, options });
+    return Response.json({ id: 'resend-msg-1' });
+  }, batch, resendConfig);
+  assert.deepEqual(result, { state: 'sent', code: null });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].options.headers.authorization, 'Bearer re_test_key_123');
+  assert.equal(calls[0].options.headers['Idempotency-Key'], `editorial-batch-${batch.id}`);
+  const payload = JSON.parse(calls[0].options.body);
+  assert.equal(payload.from, 'editor@example.test');
+  assert.deepEqual(payload.to, ['reviewer@example.test']);
+  assert.match(payload.html, /#171923/);
+  assert.match(payload.html, /Open assigned lesson 1/);
+
+  const lowSupplyBatch = {
+    id: '33333333-3333-4333-8333-333333333333',
+    recipient_email: 'reviewer@example.test',
+    subject: 'One Concept: low lesson supply alert',
+    body: 'The following topic(s) currently have very few published lessons (5 or fewer):\n\n- Linear Algebra: 2 published lesson(s)\n\nhttps://review.example.test/?view=queue',
+  };
+  const lowResult = await sendEditorialMail(async (url, options) => {
+    calls.push({ url, options });
+    return Response.json({ id: 'resend-msg-2' });
+  }, lowSupplyBatch, resendConfig);
+  assert.deepEqual(lowResult, { state: 'sent', code: null });
+  const lowPayload = JSON.parse(calls[1].options.body);
+  assert.match(lowPayload.html, /Topics running low on lessons/);
+  assert.match(lowPayload.html, /Open review queue/);
+});
+
+test('Resend rate limit retries and invalid API key fails terminally', async () => {
+  const resendConfig = {
+    ...config,
+    clientId: '',
+    clientSecret: '',
+    refreshToken: '',
+    resendApiKey: 're_test_key_123',
+  };
+  const rateLimit = await sendEditorialMail(async () => new Response('', { status: 429 }), batch, resendConfig);
+  assert.deepEqual(rateLimit, { state: 'pending', code: 'provider_temporary' });
+  const unauthorized = await sendEditorialMail(async () => new Response('', { status: 401 }), batch, resendConfig);
+  assert.deepEqual(unauthorized, { state: 'failed', code: 'sender_authorization' });
+});

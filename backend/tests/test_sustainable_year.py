@@ -25,7 +25,6 @@ _APPROVED_QUALITY_REVIEW = QualityReview.model_validate({
     "example_quality": True,
     "flashcard_quality": True,
     "mcq_quality": True,
-    "references_checked": True,
     "sensitive_topic_handling": "not_applicable",
 })
 

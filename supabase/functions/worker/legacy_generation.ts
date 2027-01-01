@@ -1,11 +1,11 @@
 import { validateGenerated } from './gemini.ts';
 
-export const LEGACY_PROMPT_VERSION = 'legacy-complete-card-v5-publication-bounds';
+export const LEGACY_PROMPT_VERSION = 'legacy-complete-card-v6-reference-free';
 const CARD_MARKER = 'BEGIN_CARD_JSON';
 
 export class LegacyError extends Error {
   readonly code: 'rate_limited' | 'provider_error' | 'provider_configuration' |
-    'validation_failed' | 'package_invalid' | 'source_missing' | 'safety_blocked';
+    'validation_failed' | 'package_invalid' | 'safety_blocked';
   constructor(code: LegacyError['code']) { super(code); this.code = code; }
 }
 
@@ -18,15 +18,13 @@ type Source = {
   subtopic_slug: string;
   curriculum?: { prerequisites?: string[] } | null;
 };
-type Reference = { title: string; url: string };
-const GROUNDING_REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
 export type LegacyBody = {
   title: string;
   summary: string;
   example: string;
   subtopic_slug: string;
   curriculum: { objective: string; difficulty: number;
-    prerequisites: string[]; references: Reference[] };
+    prerequisites: string[] };
   learning_package: ReturnType<typeof validateGenerated>['learning_package'];
   model: string;
   prompt_version: string;
@@ -38,67 +36,6 @@ function record(value: unknown, code: LegacyError['code'] = 'package_invalid'):
     throw new LegacyError(code);
   }
   return value as Record<string, unknown>;
-}
-
-function safeReferenceUrl(value: string): string | null {
-  if (value.length > 2083) return null;
-  let url: URL;
-  try { url = new URL(value); } catch { return null; }
-  const host = url.hostname.toLowerCase();
-  if (url.protocol !== 'https:' || !host.includes('.') ||
-      host === 'localhost' || host.endsWith('.local') ||
-      host.endsWith('.internal') || host.startsWith('[') ||
-      /^\d+(?:\.\d+){3}$/.test(host) || url.username || url.password) return null;
-  return url.href;
-}
-
-function references(candidate: Record<string, unknown>): Reference[] {
-  const metadata = candidate.groundingMetadata;
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
-  const chunks = (metadata as Record<string, unknown>).groundingChunks;
-  if (!Array.isArray(chunks)) return [];
-  const found: Reference[] = [];
-  for (const chunk of chunks) {
-    if (!chunk || typeof chunk !== 'object' || Array.isArray(chunk)) continue;
-    const web = (chunk as Record<string, unknown>).web;
-    if (!web || typeof web !== 'object' || Array.isArray(web)) continue;
-    const item = web as Record<string, unknown>;
-    if (typeof item.uri !== 'string' || typeof item.title !== 'string') continue;
-    const url = safeReferenceUrl(item.uri);
-    if (!url) continue;
-    const title = item.title.trim().slice(0, 200);
-    if (title.length < 3 || found.some(ref => ref.url === url)) continue;
-    found.push({ title, url });
-    if (found.length === 3) break;
-  }
-  return found;
-}
-
-async function stableReferences(fetcher: typeof fetch, refs: Reference[]): Promise<Reference[]> {
-  const stable: Reference[] = [];
-  for (const ref of refs) {
-    const hostname = new URL(ref.url).hostname.toLowerCase();
-    if (hostname !== GROUNDING_REDIRECT_HOST) {
-      stable.push(ref);
-      continue;
-    }
-    let response: Response;
-    try {
-      // Gemini's grounding URLs are short-lived. Resolve only Google's known
-      // redirect host, without following the destination, before storing it.
-      response = await fetcher(ref.url, {
-        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10000),
-      });
-    } catch { throw new LegacyError('source_missing'); }
-    const location = response.headers.get('location');
-    const target = location ? safeReferenceUrl(new URL(location, ref.url).href) : null;
-    if (!response.status.toString().startsWith('3') || !target ||
-        new URL(target).hostname.toLowerCase() === GROUNDING_REDIRECT_HOST) {
-      throw new LegacyError('source_missing');
-    }
-    stable.push({ ...ref, url: target });
-  }
-  return stable;
 }
 
 export function legacyPrompt(source: Source, topic: string, subtopic: string): string {
@@ -114,7 +51,8 @@ export function legacyPrompt(source: Source, topic: string, subtopic: string): s
     'flashcard (front and back strings), and mcqs (exactly three questions, each with four distinct options ' +
     'and correct_index 0 to 3). Write a specific, accurate objective, concise explanation, practical ' +
     'example, one flashcard, and three distinct MCQs. Start the summary with the concept itself, not a ' +
-    'preamble. Do not invent sources; the server collects references only from Google grounding metadata.\n' +
+    'preamble. Do not output citations or source URLs; lessons have no reference section. ' +
+    'Keep any research note outside the lesson JSON.\n' +
     JSON.stringify(old);
 }
 
@@ -160,8 +98,6 @@ export function parseLegacyResponse(value: unknown, source: Source, model: strin
     learning_package: { flashcard: payload.flashcard, mcqs: payload.mcqs } },
     { summaryMax: 600, exampleMax: 500 }); }
   catch { throw new LegacyError('validation_failed'); }
-  const refs = references(candidate);
-  if (!refs.length) throw new LegacyError('source_missing');
   const prerequisites = source.curriculum?.prerequisites ?? [];
   if (!Array.isArray(prerequisites) || prerequisites.length > 20 ||
       prerequisites.some(item => typeof item !== 'string')) {
@@ -170,7 +106,7 @@ export function parseLegacyResponse(value: unknown, source: Source, model: strin
   return { title: source.title, summary: generated.summary,
     example: generated.example, subtopic_slug: source.subtopic_slug,
     curriculum: { objective: objective.trim(), difficulty: Number(difficulty),
-      prerequisites, references: refs },
+      prerequisites },
     learning_package: generated.learning_package,
     model, prompt_version: LEGACY_PROMPT_VERSION };
 }
@@ -202,14 +138,7 @@ export async function generateLegacy(fetcher: typeof fetch, config: {
   try {
     const raw = await response.text();
     if (raw.length > 200000) throw new LegacyError('provider_error');
-    const parsed = parseLegacyResponse(JSON.parse(raw), source, config.model);
-    return {
-      ...parsed,
-      curriculum: {
-        ...parsed.curriculum,
-        references: await stableReferences(fetcher, parsed.curriculum.references),
-      },
-    };
+    return parseLegacyResponse(JSON.parse(raw), source, config.model);
   } catch (error) {
     if (error instanceof LegacyError) throw error;
     throw new LegacyError('provider_error');

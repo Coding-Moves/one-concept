@@ -23,7 +23,7 @@ def _approved_review():
     return QualityReview.model_validate({
         "factual_accuracy": True, "usefulness": True, "clarity": True,
         "topic_subtopic_accuracy": True, "example_quality": True,
-        "flashcard_quality": True, "mcq_quality": True, "references_checked": True,
+        "flashcard_quality": True, "mcq_quality": True,
         "sensitive_topic_handling": "not_applicable",
     })
 
@@ -104,7 +104,7 @@ async def test_generated_drafts_require_review_and_publish_once(session, draft):
             session,
             revision,
             "Maintainer",
-            "Checked explanation and example against the listed source.",
+            "Checked the explanation and example for correctness and clarity.",
         )
         == 1
     )
@@ -208,7 +208,7 @@ async def test_retired_subject_cannot_publish_and_incomplete_metadata_cannot_byp
             session,
             revision,
             "Maintainer",
-            "Review must include a learning objective and references.",
+            "Review must include a learning objective and complete learning package.",
         )
     await session.rollback()
 

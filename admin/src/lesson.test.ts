@@ -8,7 +8,7 @@ test("partial legacy packages remain editable without inventing lesson text", ()
   });
   expect(lesson.title).toBe("Existing lesson");
   expect(lesson.curriculum.objective).toBe("Preserved objective");
-  expect(lesson.curriculum.references).toEqual([]);
+  expect(lesson.curriculum).not.toHaveProperty("references");
   expect(lesson.learning_package.mcqs).toHaveLength(3);
   expect(lesson.learning_package.mcqs[0].options).toEqual(["", "", "", ""]);
   expect(lesson.summary).toBe("");

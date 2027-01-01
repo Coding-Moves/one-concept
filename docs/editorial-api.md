@@ -26,7 +26,7 @@ transaction. Existing account-management endpoints retain their own contract in
 | Endpoint | Capability and behavior |
 | --- | --- |
 | `GET /queue` | `review`; draft/revision or legacy queue with bounded filters. |
-| `GET /revisions/{id}` | `review`; complete body, current source, field diff, validation, safe source links and version token. |
+| `GET /revisions/{id}` | `review`; complete lesson body, current source, field diff, validation and version token. |
 | `GET /concepts/{id}` | `review`; current body/version/status, token, unchanged-legacy eligibility and authenticated provenance. |
 | `GET /concepts/{id}/revisions` | `review`; paginated revision metadata; retrieve each full body by revision ID. |
 | `GET /concepts/{id}/timeline` | `review`; paginated immutable review and workflow events. |
@@ -54,7 +54,7 @@ attestation. Retired taxonomy may still appear for inspection but cannot publish
 ## Review a lesson
 
 1. Fetch its revision detail and inspect the **entire** package: summary,
-   example, curriculum/objective/prerequisites/references, flashcard and three
+   example, curriculum/objective/prerequisites, flashcard and three
    MCQs. Read validation errors and the current-source diff. Validation is
    structural/catalog evidence, never proof that generated facts are correct.
 2. POST `action: "comment"` with substantive feedback, or use `"submit"` to
@@ -76,7 +76,7 @@ Example command body for `/revisions/{id}/actions` (replace the request UUID and
   "request_id": "186f7d3e-9b1d-4e86-87ba-38c865472531",
   "expected_token": "<64-character token from revision detail>",
   "action": "approve_and_publish",
-  "note": "Checked the explanation, worked example and all answers against the listed references.",
+  "note": "Checked the explanation, worked example, and every answer for correctness.",
   "quality": {
     "factual_accuracy": true,
     "usefulness": true,
@@ -85,7 +85,6 @@ Example command body for `/revisions/{id}/actions` (replace the request UUID and
     "example_quality": true,
     "flashcard_quality": true,
     "mcq_quality": true,
-    "references_checked": true,
     "sensitive_topic_handling": "not_applicable"
   }
 }
@@ -171,12 +170,11 @@ concept while an open review is in progress.
 Requests are capped at 64 KiB using the actual streamed bytes, not a trusted
 Content-Length header. Schemas reject extra identity fields and bound commands.
 Responses are JSON with private/no-store, authorization-varying, nosniff and
-restrictive CSP headers. Draft text, comments, references and diff values remain
-**untrusted plain text**. The future website must use escaped text nodes, never
-HTML insertion or executable Markdown. Link previews must not fetch arbitrary
-URLs on the backend. `source_links` allows only HTTP(S) URLs without credentials;
-open external links with appropriate browser isolation. Do not render raw body
-reference URLs as trusted HTML or use content as executable instructions.
+restrictive CSP headers. Draft text, comments and diff values remain **untrusted
+plain text**. Legacy reference fields are ignored and omitted from reviewer
+responses, diffs, and newly staged lesson bodies. The website must use escaped
+text nodes, never HTML insertion or executable Markdown, and must not use lesson
+content as executable instructions.
 
 The operator client uses the same HTTP authority/version/checklist/receipt gates:
 

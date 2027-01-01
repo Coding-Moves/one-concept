@@ -75,11 +75,13 @@ retaining already prepared private drafts. Alternatively set
 `LEGACY_ENRICHMENT_ENABLED=false` on API and worker and redeploy/restart both.
 Keep `FUTURE_REFILL_ENABLED=false` throughout the backfill. A provider failure
 or rate limit never publishes a lesson; attempts and errors are visible in the
-batch. A missing grounded source blocks the entry for human inspection.
+batch. Grounding metadata is not stored with the lesson and is not required for
+a private draft.
 
 The owner site's lesson rows show a short failure code after a worker run.
-`source_missing` means Google supplied no safe grounded web link; do not publish
-the generated text as sourced. `package_invalid` or `safety_blocked` means the
+`source_missing` is a retired failure code that may remain on historical entries;
+current workers do not require or persist lesson references. `package_invalid`
+or `safety_blocked` means the
 private draft cannot be staged; use a manual correction or investigate the
 provider configuration. `response_truncated`, `response_invalid_json`,
 `response_missing_card_marker`, `response_missing_text`, `content_invalid`,
@@ -94,10 +96,9 @@ the lesson content. Old batches retain their original generic codes; this
 diagnostic change does not retroactively identify their exact failure.
 
 The worker asks Gemini to search and produce a short research note before a
-marked JSON card. The note is discarded; only the card and safe links from
-Google's grounding metadata enter a private revision. If a one-call pilot
-returns `source_missing` after the grounded prompt update, pause again and
-inspect the provider behavior before spending the rest of the batch budget.
+marked JSON card. The note and grounding metadata are discarded; only the card
+enters a private revision. Existing curated source notes may guide planning,
+but they are not lesson fields or a publication prerequisite.
 
 After reviewing the ready drafts, choose a new subject batch only for lessons
 that remain eligible. A terminal batch cannot resume, and a new batch makes

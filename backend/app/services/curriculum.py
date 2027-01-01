@@ -53,11 +53,14 @@ class Reference(StrictModel):
 
 
 class Curriculum(StrictModel):
+    # Older stored lessons may still contain references. Ignore them on read so
+    # normalization and publication stop carrying that retired lesson field.
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
     objective: str = Field(min_length=15, max_length=500)
     # 1 = foundations, 2 = intermediate, 3 = advanced applications.
     difficulty: int = Field(ge=1, le=3)
     prerequisites: list[Slug] = Field(default_factory=list, max_length=20)
-    references: list[Reference] = Field(min_length=1, max_length=10)
 
     @field_validator("prerequisites")
     @classmethod
@@ -67,13 +70,21 @@ class Curriculum(StrictModel):
         return values
 
 
+class PlannedCurriculum(Curriculum):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Maintainer source notes may guide drafting; they are not lesson fields or
+    # a publication prerequisite.
+    references: list[Reference] = Field(default_factory=list, max_length=10)
+
+
 class PlannedLesson(StrictModel):
     slug: Slug
     topic_slug: Slug
     subtopic_slug: Slug
     title: str = Field(min_length=3, max_length=160)
     angle: str = Field(default="", max_length=1000)
-    curriculum: Curriculum
+    curriculum: PlannedCurriculum
 
 
 def normalized(value: str) -> str:

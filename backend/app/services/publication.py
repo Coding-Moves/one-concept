@@ -75,7 +75,7 @@ async def _apply_revision(
 ) -> int:
     if not reviewer.strip() or len(note.strip()) < 10:
         raise ValueError(
-            "Record the reviewer and a substantive correctness/source review note"
+            "Record the reviewer and a substantive correctness review note"
         )
     await catalog_lock(session)
     row = (

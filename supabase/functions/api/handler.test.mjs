@@ -289,7 +289,8 @@ test('editorial concept detail exposes a versioned preview without raw snapshots
   assert.equal(body.id, conceptId);
   assert.equal(body.snapshot, undefined);
   assert.equal(body.legacy_snapshot, undefined);
-  assert.deepEqual(body.source_links, [{ title: 'Documentation', url: 'https://example.com/reference' }]);
+  assert.equal(body.source_links, undefined);
+  assert.equal(body.body.curriculum.references, undefined);
   const canonical = '{"snapshot":{"title":"Valid lesson"},"status":"draft","subtopic_active":true,"subtopic_slug":"foundations","topic_active":true}';
   assert.equal(body.token, createHash('sha256').update(canonical).digest('hex'));
   assert.match(calls.at(-1).url, /edge_api_editorial_concept_detail_source$/);
@@ -351,14 +352,15 @@ test('editorial revision detail keeps a private versioned diff and stale warning
   assert.equal(view.token.length, 64);
   assert.deepEqual(view.diff, [{ field: 'title', before: 'Old lesson', after: 'Updated lesson' }]);
   assert.equal(view.source_snapshot, undefined);
+  assert.equal(view.body.source_links, undefined);
+  assert.equal(view.body.curriculum.references, undefined);
   body.curriculum.references[0].url =
     'https://VERTEXAISEARCH.CLOUD.GOOGLE.COM./grounding-api-redirect/temporary';
   raw.revision.status = 'pending_review';
   const temporary = await handler(request(route, { headers }));
   const temporaryView = await temporary.json();
-  assert.equal(temporaryView.validation.valid, false);
-  assert.equal(temporaryView.validation.errors[0].field, 'curriculum.references.0.url');
-  assert.match(temporaryView.validation.errors[0].message, /temporary Google grounding redirects/);
+  assert.equal(temporaryView.validation.valid, true);
+  assert.equal(temporaryView.body.curriculum.references, undefined);
   const quality = Object.fromEntries([
     'factual_accuracy', 'usefulness', 'clarity', 'topic_subtopic_accuracy',
     'example_quality', 'flashcard_quality', 'mcq_quality', 'references_checked',
@@ -367,16 +369,15 @@ test('editorial revision detail keeps a private versioned diff and stale warning
   const approval = await handler(request(`${route}/actions`, { method: 'POST',
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ request_id: 'af7b4908-fd86-445f-b7d0-7191398e29f2',
-      note: 'Replace the temporary citation before publication.',
+      note: 'Publish the correction after the lesson review.',
       expected_token: temporaryView.token, action: 'approve_and_publish', quality }),
   }));
-  assert.equal(approval.status, 409);
-  assert.deepEqual(await approval.json(), {
-    detail: { code: 'review_conflict', message: 'Approval requires a valid lesson body' },
-  });
+  assert.equal(approval.status, 200);
+  assert.deepEqual(await approval.json(), { status: 'published' });
   const actionArgs = JSON.parse(calls.at(-1).init.body);
   assert.equal(actionArgs.p_action, 'approve_and_publish');
-  assert.equal(actionArgs.p_body_valid, false);
+  assert.equal(actionArgs.p_body_valid, true);
+  assert.equal(actionArgs.p_quality.references_checked, undefined);
   raw.content_version = 2;
   const stale = await handler(request(route, { headers }));
   assert.equal((await stale.json()).validation.errors.at(-1).field, 'base_version');
@@ -423,7 +424,7 @@ test('staging a revision normalizes the lesson and delegates the atomic receipt 
   assert.equal(args.p_expected_token, command.expected_token);
   assert.equal(args.p_body.title, 'Updated lesson');
   assert.deepEqual(args.p_body.curriculum.prerequisites, []);
-  assert.equal(args.p_body.curriculum.references[0].url, 'https://example.com/');
+  assert.equal(args.p_body.curriculum.references, undefined);
   assert.match(args.p_fingerprint, /^[a-f0-9]{64}$/);
 });
 

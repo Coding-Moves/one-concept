@@ -223,7 +223,7 @@ def test_staging_bootstrap_handles_only_repairable_partial_0130(
             return prerequisites_present
         if query == runner.BASELINE_0130_SQL:
             return False
-        if "profile_avatar_ops" in query:
+        if "profile_avatar_ops" in query or "legacy-complete-card-v6-reference-free" in query or "editorial_low_supply_alerts" in query:
             return False
         return True
 
@@ -275,7 +275,7 @@ async def test_bootstrap_from_0130_applies_0131_to_0139_and_reruns_idempotently(
         assert len(recorded) == len(all_files)
         assert "0138_account_deletion.sql" in recorded
         assert "0139_repair_owner_reporting_rpcs.sql" in recorded
-        assert "Newly applied in this run: `9`" in summary.read_text(encoding="utf-8")
+        assert "Newly applied in this run: `11`" in summary.read_text(encoding="utf-8")
 
         # Private tracking table must never be readable by anon or authenticated.
         for role in ("anon", "authenticated"):
@@ -333,7 +333,7 @@ async def test_bootstrap_staging_from_0049_applies_0050_to_0139_and_reruns_idemp
         )
         dry_run_text = summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `49`" in dry_run_text
-        assert "Newly applied in this run: `90`" in dry_run_text
+        assert "Newly applied in this run: `92`" in dry_run_text
 
         # The real run applies and records only migrations after the verified baseline.
         applied_summary = tmp_path / "staging-summary.md"
@@ -350,7 +350,7 @@ async def test_bootstrap_staging_from_0049_applies_0050_to_0139_and_reruns_idemp
         assert "0139_repair_owner_reporting_rpcs.sql" in recorded
         text_summary = applied_summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `49`" in text_summary
-        assert "Newly applied in this run: `90`" in text_summary
+        assert "Newly applied in this run: `92`" in text_summary
 
         engine = create_async_engine(_async_dsn(database, dbname))
         try:
@@ -407,7 +407,7 @@ async def test_bootstrap_from_0137_repairs_owner_reporting_and_enforces_guards(d
         ) == 0
         text_summary = summary.read_text(encoding="utf-8")
         assert "Bootstrapped existing baseline: `137`" in text_summary
-        assert "Newly applied in this run: `2`" in text_summary
+        assert "Newly applied in this run: `4`" in text_summary
         assert "`0138_account_deletion.sql`" in text_summary
         assert "`0139_repair_owner_reporting_rpcs.sql`" in text_summary
 
@@ -418,22 +418,22 @@ async def test_bootstrap_from_0137_repairs_owner_reporting_and_enforces_guards(d
         finally:
             await engine.dispose()
 
-        # Copy migrations to temp dir and add a future 0140 migration.
+        # Copy migrations to temp dir and add a future 0999 migration.
         migs_copy = tmp_path / "migrations"
         shutil.copytree(runner.MIGRATIONS_DIR, migs_copy)
-        f140 = migs_copy / "0140_future_comment.sql"
-        f140.write_text("begin;\ncomment on table public.profiles is 'future-check';\ncommit;\n", encoding="utf-8")
+        f999 = migs_copy / "0999_future_comment.sql"
+        f999.write_text("begin;\ncomment on table public.profiles is 'future-check';\ncommit;\n", encoding="utf-8")
         assert runner.run_migrations(db_env, migs_copy, target_label="prod-test") == 0
-        assert "0140_future_comment.sql" in runner._fetch_recorded_migrations(db_env)
+        assert "0999_future_comment.sql" in runner._fetch_recorded_migrations(db_env)
 
-        # Backdated migration (0139 < recorded 0140) must be refused.
-        f139 = migs_copy / "0139_backdated.sql"
-        f139.write_text("select 1;\n", encoding="utf-8")
+        # Backdated migration (0998 < recorded 0999) must be refused.
+        f998 = migs_copy / "0998_backdated.sql"
+        f998.write_text("select 1;\n", encoding="utf-8")
         assert runner.run_migrations(db_env, migs_copy, target_label="prod-test") == 2
-        f139.unlink()
+        f998.unlink()
 
         # Tampering with an already-applied migration must be refused.
-        f140.write_text("begin;\ncomment on table public.profiles is 'tampered';\ncommit;\n", encoding="utf-8")
+        f999.write_text("begin;\ncomment on table public.profiles is 'tampered';\ncommit;\n", encoding="utf-8")
         assert runner.run_migrations(db_env, migs_copy, target_label="prod-test") == 2
     finally:
         _drop_scratch_db(admin_env, dbname)

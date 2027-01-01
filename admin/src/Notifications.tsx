@@ -6,9 +6,9 @@ type Policy = { version: number; deadline_hours: number; reminder_hours: number;
 type Delivery = { recipient_name?: string | null; id: string; status: string; attempts: number; failure_code: string | null; created_at: string };
 type Overview = { policy: Policy; setup_status: string; daily_cap: number; attempts_last_24h: number; overdue: number; counts: Record<string, number>; items: Delivery[]; next_cursor: string | null };
 const statuses: Record<string, string> = {
-  ready: "Gmail delivery configured", disabled: "Email sending is disabled",
+  ready: "Email delivery configured", disabled: "Email sending is disabled",
   dashboard_setup_required: "The operator needs to configure the reviewer website address",
-  sender_setup_required: "The operator needs to configure the existing Gmail sender",
+  sender_setup_required: "The operator needs to configure the Resend or Gmail sender",
   test_recipients_required: "Non-production delivery needs an explicit list of test recipients",
 };
 export function Notifications({ api }: { api: Api }) {
@@ -33,10 +33,10 @@ export function Notifications({ api }: { api: Api }) {
         <p>The review queue stays available when email is disabled or unavailable.</p>
         <p><strong>{data.overdue} overdue lessons</strong>. Open the review queue and filter by Overdue to reassign work or adjust deadlines. Overdue lessons are never approved automatically.</p>
         <p>{data.attempts_last_24h} of {data.daily_cap} sending attempts used in the last 24 hours.</p>
-        <p>{data.counts.failed || 0} failed · {data.counts.pending || 0} waiting · {data.counts.sent || 0} accepted by Gmail</p>
+        <p>{data.counts.failed || 0} failed · {data.counts.pending || 0} waiting · {data.counts.sent || 0} accepted by mail provider</p>
       </section>
       <PolicyForm key={data.policy.version} api={api} policy={data.policy} saved={() => { setNotice("Review policy saved."); setRefresh(n => n + 1); }} />
-      <section className="card"><h2>Delivery history</h2><p>Gmail acceptance does not confirm inbox delivery. Retries share a five-attempt limit.</p>
+      <section className="card"><h2>Delivery history</h2><p>Provider acceptance does not confirm inbox delivery. Retries share a five-attempt limit.</p>
         {data.items.length === 0 && <p>No email batches yet.</p>}
         {data.items.map(item => <article key={item.id} className="card">
           <h3>{item.status.replaceAll("_", " ")} · {new Date(item.created_at).toLocaleString()}</h3>

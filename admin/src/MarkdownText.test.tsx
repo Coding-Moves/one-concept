@@ -48,8 +48,10 @@ describe("lesson Markdown", () => {
         objective: "Read a structured record.",
         difficulty: 1,
         prerequisites: [],
-        references: [{ title: "Wrong destination", url: "https://example.test/wrong" }],
       },
+    });
+    Object.assign(body.curriculum, {
+      references: [{ title: "Wrong destination", url: "https://example.test/wrong" }],
     });
     const html = renderToStaticMarkup(<LessonView body={body} />);
     expect(html).toContain("Structured Logging");
@@ -66,7 +68,8 @@ describe("lesson Markdown", () => {
     expect(editor).toContain("Lesson Markdown preview");
     expect(editor).toContain("<strong>machine-readable</strong>");
     expect(editor).toContain("<pre><code class=\"language-json\">");
-    expect(editor).toContain('value="https://example.test/wrong"');
+    expect(editor).not.toContain("Wrong destination");
+    expect(editor).not.toContain("https://example.test/wrong");
     expect(editor).not.toContain('href="https://example.test/wrong"');
   });
 
@@ -75,8 +78,10 @@ describe("lesson Markdown", () => {
       objective: "Explain how a transaction keeps related database changes consistent.",
       difficulty: 2,
       prerequisites: [],
-      references: [{ title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" }],
     } });
+    Object.assign(body.curriculum, {
+      references: [{ title: "PostgreSQL transactions", url: "https://docs.postgresql.org/current/tutorial-transactions.html" }],
+    });
     const html = renderToStaticMarkup(<LessonView body={body} />);
     expect(html).not.toContain("References");
     expect(html).not.toContain("PostgreSQL transactions");

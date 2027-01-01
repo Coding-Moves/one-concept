@@ -120,6 +120,7 @@ Deno.serve(createHandler({
       dashboardOrigin,
       allowedOrigins,
       from: setting('EDITORIAL_EMAIL_FROM') ?? '',
+      resendApiKey: setting('EDITORIAL_RESEND_API_KEY') ?? setting('RESEND_API_KEY') ?? '',
       clientId: setting('EDITORIAL_GMAIL_CLIENT_ID') ?? '',
       clientSecret: setting('EDITORIAL_GMAIL_CLIENT_SECRET') ?? '',
       refreshToken: setting('EDITORIAL_GMAIL_REFRESH_TOKEN') ?? '',

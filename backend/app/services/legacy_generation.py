@@ -1,13 +1,10 @@
-"""Grounded, structured complete-card drafts for already published lessons.
+"""Structured complete-card drafts for already published lessons.
 
-The model may propose teaching text, but reference URLs come only from Gemini's
-grounding metadata. A missing source leaves the old lesson published and the
-batch entry blocked for an editor to inspect.
+Grounding metadata may inform drafting, but citations are not stored as lesson
+fields or required for a human-reviewed correction.
 """
 
-import ipaddress
 import json
-from urllib.parse import urlsplit
 
 import httpx
 
@@ -21,7 +18,7 @@ from app.services.generation import (
 )
 from app.services.publication import LessonBody
 
-PROMPT_VERSION = "legacy-complete-card-v5-publication-bounds"
+PROMPT_VERSION = "legacy-complete-card-v6-reference-free"
 CARD_MARKER = "BEGIN_CARD_JSON"
 LEGACY_EXAMPLE_MAX = 500  # LessonBody's published example limit.
 LEGACY_SUMMARY_MAX = 600  # LessonBody's published summary limit.
@@ -67,46 +64,7 @@ def _quality_failure_code(error: GenerationError) -> str:
     return "content_invalid"
 
 
-def _safe_reference(chunk: object) -> dict | None:
-    web = chunk.get("web") if isinstance(chunk, dict) else None
-    if not isinstance(web, dict):
-        return None
-    url, title = web.get("uri"), web.get("title")
-    if not isinstance(url, str) or not isinstance(title, str):
-        return None
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname or ""
-        if (parts.scheme != "https" or not host or parts.username or parts.password
-                or host in {"localhost"} or host.endswith((".local", ".internal"))):
-            return None
-        try:
-            if not ipaddress.ip_address(host).is_global:
-                return None
-        except ValueError:
-            pass
-    except ValueError:
-        return None
-    title = title.strip()[:200]
-    if len(title) < 3 or len(url) > 2083:
-        return None
-    return {"title": title, "url": url}
-
-
-def grounded_references(candidate: dict) -> list[dict]:
-    metadata = candidate.get("groundingMetadata")
-    chunks = metadata.get("groundingChunks", []) if isinstance(metadata, dict) else []
-    found = []
-    for chunk in chunks if isinstance(chunks, list) else []:
-        ref = _safe_reference(chunk)
-        if ref and ref["url"] not in {item["url"] for item in found}:
-            found.append(ref)
-        if len(found) == 3:
-            break
-    return found
-
-
-def build_body(source: dict, payload: dict, candidate: dict, model: str) -> LessonBody:
+def build_body(source: dict, payload: dict, model: str) -> LessonBody:
     title = source["title"]
     if not isinstance(payload.get("summary"), str) or not isinstance(payload.get("example"), str):
         raise LegacyRetryableError("content_invalid")
@@ -117,9 +75,6 @@ def build_body(source: dict, payload: dict, candidate: dict, model: str) -> Less
         )
     except GenerationError as exc:
         raise LegacyRetryableError(_quality_failure_code(exc)) from exc
-    references = grounded_references(candidate)
-    if not references:
-        raise LegacyValidationError("no grounded source links", "source_missing")
     curriculum = source.get("curriculum") or {}
     prerequisites = curriculum.get("prerequisites", []) if isinstance(curriculum, dict) else []
     try:
@@ -132,7 +87,6 @@ def build_body(source: dict, payload: dict, candidate: dict, model: str) -> Less
                 "objective": payload["objective"],
                 "difficulty": payload["difficulty"],
                 "prerequisites": prerequisites,
-                "references": references,
             },
             "learning_package": {
                 "flashcard": payload["flashcard"],
@@ -145,7 +99,7 @@ def build_body(source: dict, payload: dict, candidate: dict, model: str) -> Less
         raise LegacyValidationError("invalid complete-card package", "package_invalid") from exc
 
 
-def _candidate_payload(response_body: object) -> tuple[dict, dict]:
+def _candidate_payload(response_body: object) -> dict:
     """Read every non-thought text part; never accept an unfinished response."""
     if not isinstance(response_body, dict):
         raise LegacyRetryableError("response_invalid")
@@ -191,7 +145,7 @@ def _candidate_payload(response_body: object) -> tuple[dict, dict]:
         raise LegacyRetryableError("response_invalid_json") from exc
     if not isinstance(payload, dict):
         raise LegacyRetryableError("response_invalid_json")
-    return payload, candidate
+    return payload
 
 
 async def generate_legacy_card(
@@ -217,8 +171,8 @@ async def generate_legacy_card(
         "Do not use code fences or filler phrases such as 'crucial', 'furthermore', "
         "'leverage', 'facilitates', 'in essence', 'in the world of', or "
         "'plays a vital role'. Keep the worked example distinct from the summary. "
-        "Do not invent sources; the server collects references only from "
-        "Google grounding metadata.\n"
+        "Do not output citations or source URLs; lessons have no reference section. "
+        "Keep any research note outside the lesson JSON.\n"
         + json.dumps({"topic": topic, "subtopic": subtopic,
                       "title": source["title"], "old_summary": source.get("summary"),
                       "old_example": source.get("example"),
@@ -245,7 +199,7 @@ async def generate_legacy_card(
     if response.status_code >= 400:
         raise LegacyRetryableError("provider_http_error")
     try:
-        payload, candidate = _candidate_payload(response.json())
-        return build_body(source, payload, candidate, model)
+        payload = _candidate_payload(response.json())
+        return build_body(source, payload, model)
     except ValueError as exc:
         raise LegacyRetryableError("response_invalid_json") from exc

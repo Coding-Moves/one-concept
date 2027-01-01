@@ -23,24 +23,12 @@ export async function editorialDigest(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function sourceLinks(body: ObjectValue): Array<{ title: string; url: string }> {
+function withoutReferences(body: ObjectValue): ObjectValue {
   const curriculum = object(body.curriculum);
-  const references = curriculum?.references;
-  if (!Array.isArray(references)) return [];
-  const links = [];
-  for (const item of references.slice(0, 10)) {
-    const ref = object(item);
-    if (!ref || typeof ref.url !== 'string') continue;
-    try {
-      const parsed = new URL(ref.url);
-      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:')
-        && parsed.hostname && !parsed.username && !parsed.password) {
-        links.push({ title: String(ref.title ?? 'Source').slice(0, 200),
-          url: ref.url.slice(0, 2083) });
-      }
-    } catch { /* Legacy reference text is untrusted data. */ }
-  }
-  return links;
+  if (!curriculum || !('references' in curriculum)) return body;
+  return { ...body, curriculum: Object.fromEntries(
+    Object.entries(curriculum).filter(([key]) => key !== 'references'),
+  ) };
 }
 
 function bodyErrors(body: ObjectValue): Array<{ field: string; message: string }> {
@@ -76,7 +64,8 @@ function bodyErrors(body: ObjectValue): Array<{ field: string; message: string }
   const curriculum = object(body.curriculum);
   if (!curriculum) error('curriculum', 'A curriculum is required');
   else {
-    only('curriculum', curriculum, ['objective', 'difficulty', 'prerequisites', 'references']);
+    only('curriculum', curriculum,
+      ['objective', 'difficulty', 'prerequisites', 'references']);
     string('curriculum.objective', curriculum.objective, 15, 500);
     if (typeof curriculum.difficulty !== 'number' || !Number.isInteger(curriculum.difficulty)
       || curriculum.difficulty < 1 || curriculum.difficulty > 3) {
@@ -91,30 +80,6 @@ function bodyErrors(body: ObjectValue): Array<{ field: string; message: string }
         }
         if (new Set(curriculum.prerequisites).size !== curriculum.prerequisites.length) {
           error('curriculum.prerequisites', 'Duplicate prerequisites');
-        }
-      }
-    }
-    if (!Array.isArray(curriculum.references) || curriculum.references.length < 1
-      || curriculum.references.length > 10) {
-      error('curriculum.references', 'Add 1–10 references');
-    } else {
-      for (const [index, item] of curriculum.references.entries()) {
-        const ref = object(item);
-        if (!ref) { error(`curriculum.references.${index}`, 'Invalid reference'); continue; }
-        only(`curriculum.references.${index}`, ref, ['title', 'url']);
-        string(`curriculum.references.${index}.title`, ref.title, 3, 200);
-        if (typeof ref.url !== 'string') {
-          error(`curriculum.references.${index}.url`, 'Invalid URL');
-        } else {
-          try {
-            const url = new URL(ref.url);
-            if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw Error();
-            if (url.hostname.toLowerCase().replace(/\.$/, '') ===
-              'vertexaisearch.cloud.google.com') {
-              error(`curriculum.references.${index}.url`,
-                'Replace temporary Google grounding redirects with a direct source URL');
-            }
-          } catch { error(`curriculum.references.${index}.url`, 'Invalid URL'); }
         }
       }
     }
@@ -188,10 +153,6 @@ export function stageLessonBody(raw: unknown): ObjectValue | null {
       objective: (curriculum.objective as string).trim(),
       difficulty: curriculum.difficulty,
       prerequisites: ((curriculum.prerequisites ?? []) as string[]).map(value => value.trim()),
-      references: (curriculum.references as ObjectValue[]).map(item => ({
-        title: (item.title as string).trim(),
-        url: new URL((item.url as string).trim()).href,
-      })),
     },
     learning_package: {
       flashcard: { front: (flashcard.front as string).trim(),
@@ -236,14 +197,15 @@ export async function conceptPreview(raw: unknown): Promise<ObjectValue | null> 
     status: source.status, topic_active: source.topic_active,
     subtopic_active: source.subtopic_active, subtopic_slug: source.subtopic_slug });
   return {
-    id: source.id, slug: source.slug, status: source.status, body,
+    id: source.id, slug: source.slug, status: source.status,
+    body: withoutReferences(body),
     content_version: source.content_version, token,
     unchanged_legacy: source.legacy_snapshot !== null
       && pythonJson(source.legacy_snapshot) === pythonJson(source.snapshot),
     provenance: source.provenance,
     validation: { valid: errors.length === 0, errors,
       human_review_required: true, checklist_version: 1 },
-    source_links: sourceLinks(body), text_format: 'markdown',
+    text_format: 'markdown',
   };
 }
 
@@ -279,6 +241,7 @@ export async function revisionPreview(raw: unknown): Promise<ObjectValue | null>
     };
   }
   const fields = object(body) ?? {};
+  const displayedFields = withoutReferences(fields);
   const historicalSlug = rawBody && 'subtopic_slug' in rawBody
     ? rawBody.subtopic_slug : source.subtopic_slug;
   const before = historical
@@ -313,21 +276,23 @@ export async function revisionPreview(raw: unknown): Promise<ObjectValue | null>
     topic_active: source.topic_active, subtopic_active: source.subtopic_active,
     subtopic_slug: source.subtopic_slug,
   });
-  const diff = before === null ? [] :
-    [...new Set([...Object.keys(before), ...Object.keys(fields)])].sort()
-      .filter(key => before[key] !== fields[key]
-        && pythonJson(before[key] ?? null) !== pythonJson(fields[key] ?? null))
-      .map(key => ({ field: key, before: before[key] ?? null, after: fields[key] ?? null }));
+  const displayedBefore = before ? withoutReferences(before) : null;
+  const diff = displayedBefore === null ? [] :
+    [...new Set([...Object.keys(displayedBefore), ...Object.keys(displayedFields)])].sort()
+      .filter(key => displayedBefore[key] !== displayedFields[key]
+        && pythonJson(displayedBefore[key] ?? null) !== pythonJson(displayedFields[key] ?? null))
+      .map(key => ({ field: key, before: displayedBefore[key] ?? null,
+        after: displayedFields[key] ?? null }));
   return {
     id: revision.id, concept_id: revision.concept_id, status: revision.status,
     base_version: revision.base_version, assigned_to: revision.assigned_to,
     review_due_at: revision.review_due_at, approved_by: source.approved_by,
-    token, body,
+    token, body: displayedFields,
     source_status: historical ? (revision.base_version ? 'published' : 'draft')
       : source.concept_status,
-    source_body: before, diff,
+    source_body: displayedBefore, diff,
     validation: { valid: errors.length === 0, errors,
       human_review_required: true, checklist_version: 1 },
-    source_links: sourceLinks(fields), text_format: 'markdown',
+    text_format: 'markdown',
   };
 }

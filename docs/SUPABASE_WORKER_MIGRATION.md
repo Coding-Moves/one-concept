@@ -256,8 +256,8 @@ generation cap before a single provider call. Completion rechecks revocation,
 source version and competing revisions under the account and catalog locks.
 Only a complete private draft is staged; the existing human approval and
 publication steps remain required. Legacy enrichment also requires an
-owner-created running batch and Google grounding metadata with safe HTTPS
-references; model-written reference URLs are ignored. The short recurring
+owner-created running batch. Google Search may inform drafting, but grounding
+URLs are not lesson fields or publication prerequisites. The short recurring
 schedules drain bounded work while its normal feature switches and per-batch
 quota remain authoritative. A stopped worker is recovered by the 30-minute
 claim reaper without allowing an old result to overwrite a newer claim.

@@ -25,7 +25,7 @@ const response = { candidates: [{ finishReason: 'STOP',
     { web: { uri: 'https://localhost/private', title: 'Unsafe source' } },
   ] } }] };
 
-test('legacy draft accepts only actual grounding metadata as references', async () => {
+test('legacy drafts do not store grounding metadata as lesson references', async () => {
   const result = await generateLegacy(async (_url, options) => {
     const request = JSON.parse(options.body);
     assert.deepEqual(request.tools, [{ googleSearch: {} }]);
@@ -33,14 +33,12 @@ test('legacy draft accepts only actual grounding metadata as references', async 
     return Response.json(response);
   }, { apiKey: 'fixture-key', model: 'gemini-3.1-flash-lite' },
   source, 'Software Engineering', 'Databases');
-  assert.deepEqual(result.curriculum.references,
-    [{ title: 'PostgreSQL transactions',
-      url: 'https://docs.postgresql.org/current/tutorial-transactions.html' }]);
+  assert.equal('references' in result.curriculum, false);
   assert.deepEqual(result.curriculum.prerequisites, ['data-models']);
   assert.equal(result.title, source.title);
 });
 
-test('legacy drafting replaces temporary Google grounding redirects before saving', async () => {
+test('legacy drafting does not resolve or persist grounding URLs', async () => {
   const grounded = structuredClone(response);
   grounded.candidates[0].groundingMetadata.groundingChunks = [{ web: {
     uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/short-lived',
@@ -57,30 +55,17 @@ test('legacy drafting replaces temporary Google grounding redirects before savin
     return Response.json(grounded);
   }, { apiKey: 'fixture-key', model: 'gemini-3.1-flash-lite' },
   source, 'Software Engineering', 'Databases');
-  assert.deepEqual(result.curriculum.references, [{ title: 'PostgreSQL transactions',
-    url: 'https://docs.postgresql.org/current/tutorial-transactions.html' }]);
-  assert.equal(requests[1].options.redirect, 'manual');
+  assert.equal('references' in result.curriculum, false);
+  assert.equal(requests.length, 1);
 });
 
-test('legacy drafting rejects an expired or unsafe Google grounding redirect', async () => {
+test('legacy drafts are accepted without grounding metadata and ignore model source fields', async () => {
   const grounded = structuredClone(response);
-  grounded.candidates[0].groundingMetadata.groundingChunks = [{ web: {
-    uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/expired',
-    title: 'PostgreSQL transactions',
-  } }];
-  await assert.rejects(generateLegacy(async (url) => String(url).includes('vertexaisearch')
-    ? new Response('', { status: 404 }) : Response.json(grounded),
-  { apiKey: 'fixture-key', model: 'gemini-3.1-flash-lite' },
-  source, 'Software Engineering', 'Databases'), error => error.code === 'source_missing');
-});
-
-test('a source claimed inside the model JSON cannot replace grounding metadata', () => {
-  const forged = structuredClone(response);
-  forged.candidates[0].groundingMetadata.groundingChunks = [];
   const marker = { ...payload, references: [{ title: 'Forged', url: 'https://example.com' }] };
-  forged.candidates[0].content.parts[0].text = `BEGIN_CARD_JSON\n${JSON.stringify(marker)}`;
-  assert.throws(() => parseLegacyResponse(forged, source, 'gemini-3.1-flash-lite'),
-    error => error.code === 'source_missing');
+  grounded.candidates[0].content.parts[0].text = `BEGIN_CARD_JSON\n${JSON.stringify(marker)}`;
+  delete grounded.candidates[0].groundingMetadata;
+  const result = parseLegacyResponse(grounded, source, 'gemini-3.1-flash-lite');
+  assert.equal('references' in result.curriculum, false);
 });
 
 test('rate limits and safety blocks cannot produce a private draft', async () => {

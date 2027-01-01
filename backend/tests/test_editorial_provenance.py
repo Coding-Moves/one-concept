@@ -21,7 +21,7 @@ from tests import test_publication
 
 draft = test_publication.draft
 
-NOTE = "Checked the complete lesson package and its authoritative references."
+NOTE = "Checked the complete lesson package for correctness and clarity."
 
 
 async def pending(session, draft):

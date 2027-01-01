@@ -44,8 +44,6 @@ async def eligible_lessons(db, topic_id):
         where p.concept_id=c.id and p.content_version=c.content_version)
         or length(btrim(coalesce(c.curriculum->>'objective','')))=0
         or c.curriculum->'difficulty' is null
-        or case when jsonb_typeof(c.curriculum->'references')='array'
-           then jsonb_array_length(c.curriculum->'references')=0 else true end
         or length(btrim(coalesce(c.flashcard->>'front','')))=0
         or length(btrim(coalesce(c.flashcard->>'back','')))=0
         or case when jsonb_typeof(c.mcqs)='array'
@@ -79,7 +77,7 @@ async def create(db, actor, settings, command):
     if not settings.generation_enabled or not settings.legacy_enrichment_enabled or not settings.gemini_api_key:
         raise HTTPException(409, 'Legacy enrichment is paused or not configured')
     if not settings.gemini_model.startswith('gemini-3'):
-        raise ValueError('Legacy grounding and structured output require a Gemini 3 model')
+        raise ValueError('Legacy enrichment requires a Gemini 3 model')
     active = await db.scalar(text("""select id from editorial_legacy_batches
       where status in ('queued','running','paused') limit 1"""))
     if active:

@@ -7,6 +7,25 @@ claims as completed work.
 
 ## Current status
 
+### Reference-free editorial review — 2027-01-01
+
+- **Outcome:** Remove source-reference requirements from lesson review, corrections,
+  and publication so broken or temporary citation URLs cannot block a private draft.
+  Keep curated maintainer source notes internal to planning/generation.
+- **Scope:** One focused `develop` follow-up for the editorial UI/API/worker and
+  Cloudflare Insights CSP. No production content, reviewer permissions, or secrets
+  will be changed in this task.
+- **Branch/base:** `codex/remove-lesson-references-and-fix-gemini` from
+  `origin/develop` at `daefa230f4bb10f8932f5916ec75025ff9d46f64`; the pre-existing
+  handbook worktree and its uncommitted work-log note remain untouched.
+- **Gemini quota decision:** The owner chose to honor provider quotas. Do not rotate
+  API keys or use a free-tier project when paid quota is exhausted; preserve the
+  existing bounded 429 pause/retry behavior and backend-only key configuration.
+- **Planned commits:** Reference-free editorial contract with regressions; exact
+  Cloudflare Insights CSP allowlist with a focused test; codebase map and final
+  validation/handoff.
+- **Status:** Implementation and regression validation in progress.
+
 ### AI correction completion feedback — 2027-01-01
 
 - **Scope:** Make queued AI correction progress visible without manual refresh, and clearly announce when a private corrected draft is ready for human review. Preserve bounded retries, explicit failures, and the existing human approval/publication gate. This follow-up is on PR #583 at the user's request.

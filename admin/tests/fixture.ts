@@ -18,12 +18,6 @@ export const lesson = {
     objective: "Plan a backwards-compatible database schema change.",
     difficulty: 2,
     prerequisites: ["database-indexes"],
-    references: [
-      {
-        title: "PostgreSQL documentation",
-        url: "https://www.postgresql.org/docs/",
-      },
-    ],
   },
   learning_package: {
     flashcard: {
@@ -257,7 +251,6 @@ export async function fixture(
           ? [{ field: "body", message: "A complete lesson object is required" }]
           : [],
       },
-      source_links: state.body.curriculum.references,
     };
     if (path === "/me")
       return fulfill(route, {
@@ -495,7 +488,6 @@ export async function fixture(
             { field: "learning_package.flashcard", message: "A flashcard is required" },
           ],
         } : detail.validation,
-        source_links: state.legacyIncomplete ? [] : detail.source_links,
         provenance: state.approvedBy
           ? { registered_name: state.approvedBy }
           : null,

@@ -79,6 +79,15 @@ export function createEditorialEmailTask(
     if (!Number.isInteger(prepared) || Number(prepared) < 0 || Number(prepared) > 10) {
       throw new Error('invalid_editorial_email_prepare');
     }
+    const lowSupplyPrepared = await rpc('edge_worker_prepare_low_supply_email', {
+      p_production: config.environment === 'production',
+      p_recipients: [...config.testRecipients],
+      p_dashboard_origin: config.dashboardOrigin.replace(/\/$/, ''), p_limit: 10,
+    });
+    if (!Number.isInteger(lowSupplyPrepared) || Number(lowSupplyPrepared) < 0 || Number(lowSupplyPrepared) > 10) {
+      throw new Error('invalid_editorial_email_prepare');
+    }
+    const totalPrepared = Number(prepared) + Number(lowSupplyPrepared);
     let claimed = 0;
     let sent = 0;
     let pending = 0;
@@ -95,6 +104,6 @@ export function createEditorialEmailTask(
       else if (state === 'failed') failed++;
       else if (state === 'suppressed') suppressed++;
     }
-    return { disabled: 0, prepared: Number(prepared), claimed, sent, pending, failed, suppressed };
+    return { disabled: 0, prepared: totalPrepared, claimed, sent, pending, failed, suppressed };
   };
 }

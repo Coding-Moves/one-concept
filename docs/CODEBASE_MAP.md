@@ -128,9 +128,10 @@ and refreshes AI correction statuses while visible, announcing completed drafts
 with a direct review route. `Review.tsx` also polls correction jobs and announces
 when a private draft is ready; neither path approves or publishes AI output.
 `LegacyEnrichment.tsx` previews eligible existing lessons and controls one
-subject batch at a time. `services/legacy_generation.py` builds a grounded
-complete-card candidate and `legacy_enrichment_worker.py` stages it privately
-through the scheduled Edge `legacy_enrichment` job; only a later human approval publishes.
+subject batch at a time. `services/legacy_generation.py` builds a complete-card
+candidate without lesson references and `legacy_enrichment_worker.py` stages it
+privately through the scheduled Edge `legacy_enrichment` job; only a later
+human approval publishes.
 `MarkdownText.tsx` safely renders lesson writing, with `markdownCode.tsx` adding
 bounded Prism token highlighting to fenced code; `LessonEditor` shows a live
 preview for Markdown in theory and worked examples. The shared owner/reviewer

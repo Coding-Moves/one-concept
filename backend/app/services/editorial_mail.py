@@ -35,10 +35,14 @@ def setup_status(settings):
         not in settings.cors_origins
     ):
         return "dashboard_setup_required"
+    has_resend = bool(getattr(settings, "editorial_resend_api_key", ""))
+    has_gmail = bool(
+        settings.editorial_gmail_client_id
+        and settings.editorial_gmail_client_secret
+        and settings.editorial_gmail_refresh_token
+    )
     if (
-        not settings.editorial_gmail_client_id
-        or not settings.editorial_gmail_client_secret
-        or not settings.editorial_gmail_refresh_token
+        not (has_resend or has_gmail)
         or not re.fullmatch(
             r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", settings.editorial_email_from
         )
@@ -72,7 +76,52 @@ def message(settings, batch):
 
 
 async def send(settings, batch):
-    """Send through Gmail's HTTPS API without requiring an SMTP connection."""
+    """Send through Resend or Gmail's HTTPS API without requiring an SMTP connection."""
+    resend_key = getattr(settings, "editorial_resend_api_key", "")
+    if resend_key:
+        html = render(batch["body"], settings.editorial_email_dashboard_url)
+        try:
+            async with (
+                asyncio.timeout(25),
+                httpx.AsyncClient(timeout=10, follow_redirects=False) as client,
+            ):
+                response = await client.post(
+                    "https://api.resend.com/emails",
+                    headers={
+                        "Authorization": "Bearer " + resend_key,
+                        "Idempotency-Key": f"editorial-batch-{batch['id']}",
+                    },
+                    json={
+                        "from": settings.editorial_email_from,
+                        "to": [batch["recipient_email"]],
+                        "subject": batch["subject"],
+                        "text": batch["body"],
+                        "html": html,
+                    },
+                )
+                if response.status_code in (200, 201):
+                    if not response.json().get("id"):
+                        raise DeliveryError("delivery_unknown")
+                    return
+                if response.status_code == 429:
+                    raise DeliveryError("provider_temporary", True)
+                if response.status_code in (401, 403):
+                    raise DeliveryError("sender_authorization", False)
+                if response.status_code >= 500:
+                    raise DeliveryError("delivery_unknown")
+                raise DeliveryError("provider_rejected", False)
+        except DeliveryError:
+            raise
+        except (
+            httpx.HTTPError,
+            TimeoutError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ):
+            raise DeliveryError("delivery_unknown") from None
+
     raw = base64.urlsafe_b64encode(message(settings, batch).as_bytes()).decode("ascii")
     try:
         async with (

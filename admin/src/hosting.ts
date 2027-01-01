@@ -10,7 +10,7 @@ export function pagesHeaders(config: Pick<ReturnType<typeof readConfig>, "apiUrl
   X-Frame-Options: DENY
   X-Robots-Tag: noindex, nofollow, noarchive
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: ${config.supabaseUrl}; connect-src ${connectSrc}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: ${config.supabaseUrl}; connect-src ${connectSrc} https://cloudflareinsights.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
 `;
 }
 

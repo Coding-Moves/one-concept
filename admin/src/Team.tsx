@@ -226,7 +226,7 @@ function MemberRow({
         Save account access
       </button>
       {!self && (
-        <button type="button" disabled={busy} onClick={() => void remove()}>
+        <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
           Permanently remove reviewer
         </button>
       )}

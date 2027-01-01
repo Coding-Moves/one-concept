@@ -74,6 +74,7 @@ export function Review({
     [jobs, setJobs] = useState<Job[]>([]);
   const sequence = useRef(0),
     current = useRef<Detail | null>(null),
+    observedJobStatuses = useRef(new Map<string, string>()),
     cid = detail?.concept_id || id;
   const can = (cap: string) => me.member.capabilities.includes(cap as never);
   async function load(): Promise<Detail | null> {
@@ -180,22 +181,43 @@ export function Review({
   useEffect(() => {
     let active = true;
     if (!detail) return;
-    const refreshJobs = () => allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
-      .then((rows) => {
-        if (active) setJobs(rows.filter((j) => j.concept_id === cid));
-      })
-      .catch((e) => {
-        if (active && !(e instanceof ApiError && e.status === 499))
-          setError(
-            "AI correction status could not be refreshed. Reload to try again.",
-          );
-      });
+    const refreshJobs = () =>
+      allPages<Job>(api, "/generation-jobs?concept_id=" + cid)
+        .then((rows) => {
+          if (!active) return;
+          const conceptJobs = rows.filter((j) => j.concept_id === cid);
+          let newlyReady: Job | null = null;
+          for (const job of conceptJobs) {
+            const previous = observedJobStatuses.current.get(job.id);
+            if (
+              previous &&
+              ["pending", "generating"].includes(previous) &&
+              job.status === "ready_for_review"
+            )
+              newlyReady = job;
+            observedJobStatuses.current.set(job.id, job.status);
+          }
+          setJobs(conceptJobs);
+          if (newlyReady)
+            setNotice(
+              `AI correction #${shortId(newlyReady.id)} is ready for review. Open the corrected draft below; it has not been published.`,
+            );
+        })
+        .catch((e) => {
+          if (active && !(e instanceof ApiError && e.status === 499))
+            setError(
+              "AI correction status could not be refreshed. Reload to try again.",
+            );
+        });
     void refreshJobs();
-    const timer = setInterval(() => {
+    const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshJobs();
-    }, 15000);
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const timer = setInterval(refreshWhenVisible, 15000);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       clearInterval(timer);
     };
   // Keep Reload useful: it replaces `detail` with a fresh response while the

@@ -10,8 +10,9 @@ const root = createRoot(document.getElementById("root")!);
 // Consume credentials before rendering anything or loading third-party content.
 const fragment = new URLSearchParams(location.hash.slice(1));
 const search = new URLSearchParams(location.search);
+const oauthMarker = "one-concept-oauth-login";
 const code = search.get("code");
-const oauthLogin = search.get("oauth") === "google";
+const oauthLogin = search.get("oauth") === "google" || sessionStorage.getItem(oauthMarker) === "google";
 const ownerDemo = search.get("demo") === "owner";
 const callback = location.pathname === "/auth/callback";
 const hasTokens = fragment.has("access_token") && fragment.has("refresh_token");
@@ -58,6 +59,7 @@ async function start() {
       else
         initialError = "This email link did not open an account session. Request a new one.";
     } else if (code) {
+      sessionStorage.removeItem(oauthMarker);
       const { data, error } = await auth.auth.exchangeCodeForSession(code);
       if (error)
         initialError = oauthLogin
@@ -73,10 +75,13 @@ async function start() {
       }
       else
         initialError = "This sign-in did not open an account session. Try again.";
-    } else if (hasAuthFragment)
+    } else if (hasAuthFragment) {
+      sessionStorage.removeItem(oauthMarker);
       initialError = "This sign-in link has expired or could not be verified.";
-    else if (callback)
+    } else if (callback) {
+      sessionStorage.removeItem(oauthMarker);
       initialError = "Open your invitation or recovery link from the email, or sign in with your existing account.";
+    }
     if (!passwordSetup && hasPendingSetup()) {
       const { data } = await auth.auth.getSession();
       if (data.session) passwordSetup = pendingSetupFor(data.session.user.id);

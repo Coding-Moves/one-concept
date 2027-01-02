@@ -32,15 +32,19 @@ export function Login({
     setBusy(true);
     setError("");
     try {
-      const redirectTo = new URL("/auth/callback?oauth=google", location.origin).toString();
+      const redirectTo = new URL("/auth/callback", location.origin).toString();
+      sessionStorage.setItem("one-concept-oauth-login", "google");
       const result = await auth.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
       });
-      if (result.error)
+      if (result.error) {
+        sessionStorage.removeItem("one-concept-oauth-login");
         throw new Error("Google sign-in could not be started. Please try again or use email and password.");
+      }
       clearPendingSetup();
     } catch (e) {
+      sessionStorage.removeItem("one-concept-oauth-login");
       setError(message(e));
       setBusy(false);
     }

@@ -300,7 +300,7 @@ export function Queue({
         )}
         <footer className="pagination">
           <span>
-            {data?.total ?? 0} matching lessons · Page {pages.length}
+            {loading && !data ? "Loading lessons…" : `${data?.total ?? 0} matching lessons`} · Page {pages.length}
           </span>
           <div>
             <button

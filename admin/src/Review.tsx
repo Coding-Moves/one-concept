@@ -354,7 +354,11 @@ export function Review({
   }
   const approvedBy = detail.approved_by || detail.provenance?.registered_name;
   const readyCorrection = !revision && !detail.validation.valid
-    ? historyRows.items.find((row) => row.base_version === detail.content_version && row.status === "pending_review")
+    ? historyRows.items.find(
+        (row) =>
+          row.base_version === detail.content_version &&
+          ["pending_review", "draft", "approved"].includes(row.status),
+      )
     : null;
   const returnView = backView || (kind === "published" ? "published" : kind === "legacy" ? "legacy" : "queue");
   const returnLabel = returnView === "legacy"
@@ -620,6 +624,44 @@ export function Review({
             </div>
             {detail.validation.valid ? (
               <p className="valid">✓ Structural checks passed</p>
+            ) : !revision && kind === "legacy" ? (
+              <Notice>
+                <strong>
+                  {readyCorrection
+                    ? "Newer correction available"
+                    : "Older v1 lesson (needs upgrade)"}
+                </strong>
+                {readyCorrection ? (
+                  <>
+                    <p>
+                      These checks apply to this published version, not the
+                      newer correction already in the review queue.
+                    </p>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() =>
+                        navigate({
+                          view: "review",
+                          id: readyCorrection.id,
+                          kind: "revisions",
+                          from: returnView,
+                        })
+                      }
+                    >
+                      Open newer correction →
+                    </button>
+                  </>
+                ) : (
+                  <ul>
+                    {detail.validation.errors.map((e, i) => (
+                      <li key={i}>
+                        {humanField(e.field)}: {e.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Notice>
             ) : (
               <Notice error={!readyCorrection}>
                 <strong>{readyCorrection ? "Older version has missing sections" : "Corrections needed"}</strong>
@@ -627,7 +669,7 @@ export function Review({
                 <ul>
                   {detail.validation.errors.map((e, i) => (
                     <li key={i}>
-                      {e.field}: {e.message}
+                      {humanField(e.field)}: {e.message}
                     </li>
                   ))}
                 </ul>
@@ -915,6 +957,13 @@ export function Review({
   );
 }
 
+function humanField(field: string) {
+  if (field === "curriculum.objective") return "Learning objective";
+  if (field === "curriculum.difficulty") return "Difficulty";
+  if (field === "learning_package.flashcard") return "Flashcard";
+  if (field === "learning_package.mcqs") return "Practice questions";
+  return label(field);
+}
 function generationNextStep(status: string) {
   if (status === "pending") return "Queued for the scheduled AI worker. This page refreshes automatically.";
   if (status === "generating") return "AI is preparing a private correction draft. No lesson is published automatically.";
